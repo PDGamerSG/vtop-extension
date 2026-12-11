@@ -275,7 +275,7 @@
 		container.id = "vit-ext-timetable"; container.dataset.vtopUi = "";
 		const style = document.createElement("style");
 		style.textContent = `
-			#vit-ext-timetable { --tt-bg: #fff; --tt-surface: #f1f5f9; --tt-text: #1e293b; --tt-muted: #52647a; --tt-border: #dce4ee; --tt-theory: #eff6ff; --tt-lab: #fff1f2; --tt-soft: #f0fdf4; margin: 20px 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: var(--tt-text); }
+			#vit-ext-timetable { --tt-bg: #fff; --tt-surface: #f1f5f9; --tt-text: #1e293b; --tt-muted: #52647a; --tt-border: #dce4ee; --tt-theory: #eff6ff; --tt-lab: #fff1f2; --tt-soft: #f0fdf4; min-width: 0; max-width: 100%; margin: 20px 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: var(--tt-text); }
 			#vit-ext-timetable .tt-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 			#vit-ext-timetable .tt-title { font-size: 18px; font-weight: 600; margin: 0; }
 			#vit-ext-timetable .tt-batch { font-size: 12px; font-weight: 400; color: var(--tt-muted); margin-left: 8px; }
@@ -296,7 +296,14 @@
 			#vit-ext-timetable .course-name { font-size: 12px; font-weight: 600; line-height: 1.4; }
 			#vit-ext-timetable .course-venue { font-size: 10px; color: var(--tt-muted); margin-top: 4px; }
 			#vit-ext-timetable .course-type { display: inline-block; margin-top: 5px; font-size: 9px; font-weight: 600; color: var(--tt-muted); }
+			#vit-ext-timetable[data-layout=horizontal] .tt-table th, #vit-ext-timetable[data-layout=horizontal] .tt-table td { padding: 6px 5px; }
+			#vit-ext-timetable[data-layout=horizontal] .course-name { font-size: 11px; line-height: 1.3; }
+			#vit-ext-timetable[data-layout=horizontal] thead .course-name { font-size: 10px; }
+			#vit-ext-timetable[data-layout=horizontal] .tt-lunch .course-name { white-space: nowrap; }
+			#vit-ext-timetable[data-layout=horizontal] .course-venue { font-size: 9px; margin-top: 2px; }
+			#vit-ext-timetable[data-layout=horizontal] .course-type { font-size: 8px; margin-top: 3px; }
 			#vit-ext-timetable .tt-status { margin-top: 8px; color: var(--tt-muted); font-size: 12px; }
+			#vit-ext-timetable .tt-status:empty { display: none; }
 			html[data-vtop-dark=true] #vit-ext-timetable { --tt-bg: #161a20; --tt-surface: #1c222b; --tt-text: #e5edf7; --tt-muted: #b1bfd1; --tt-border: #394454; --tt-theory: #182e43; --tt-lab: #3b242b; --tt-soft: #1c342b; }
 			html[data-vtop-dark=true] #vit-ext-timetable .tt-table th { background: var(--tt-surface) !important; color: var(--tt-muted) !important; border-color: var(--tt-border) !important; }
 			html[data-vtop-dark=true] #vit-ext-timetable .tt-table td { color: var(--tt-text) !important; border-color: var(--tt-border) !important; }
@@ -325,7 +332,17 @@
 			layout = value; model = modelFor(value); container.dataset.layout = value;
 			buttons.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.layout === value)));
 			const table = document.createElement("table"); table.className = "tt-table";
-			table.style.minWidth = `${value === "horizontal" ? model[0].length * 154 : 100 + activeDays.length * 130}px`;
+			const columnWidths = model[0].map((cell, index) => index === 0 ? 76 : cell.kind === "lunch" ? 48 : 112);
+			table.style.minWidth = `${value === "horizontal" ? Math.min(960, columnWidths.reduce((sum, width) => sum + width, 0)) : 100 + activeDays.length * 130}px`;
+			if (value === "horizontal") {
+				const colgroup = document.createElement("colgroup");
+				model[0].forEach((cell, index) => {
+					const col = document.createElement("col");
+					if (index === 0 || cell.kind === "lunch") col.style.width = `${columnWidths[index]}px`;
+					colgroup.appendChild(col);
+				});
+				table.appendChild(colgroup);
+			}
 			const head = document.createElement("thead"), body = document.createElement("tbody");
 			model.forEach((row, r) => {
 				const tr = document.createElement("tr");
@@ -341,7 +358,7 @@
 				(r === 0 ? head : body).appendChild(tr);
 			});
 			table.append(head, body); scroll.replaceChildren(table);
-			status.textContent = value === "horizontal" ? "Days down, times across. Scroll to see the full day." : "Days across, times down.";
+			status.textContent = "";
 		};
 		const layoutKey = `vtopTimetableLayout:${location.hostname}`;
 		toggle.addEventListener("click", event => {

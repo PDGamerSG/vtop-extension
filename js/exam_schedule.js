@@ -193,10 +193,8 @@
 			#${MARKER_ID} .es-sort { display: inline-flex; align-items: center; gap: 6px; font: inherit; text-transform: inherit; letter-spacing: inherit; border: 0; background: transparent; color: inherit; cursor: pointer; padding: 4px 0; }
 			#${MARKER_ID} .es-sort:focus-visible, #${MARKER_ID} .es-reset-sort:focus-visible { outline: 2px solid #3b82f6; outline-offset: 3px; }
 			#${MARKER_ID} th[aria-sort=ascending], #${MARKER_ID} th[aria-sort=descending] { color: #1d4ed8; }
-			#${MARKER_ID} .es-sort-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: -4px 0 12px; font-size: 12px; color: #64748b; }
-			#${MARKER_ID} .es-reset-sort { border: 0; background: transparent; padding: 4px; color: #1d4ed8; font: inherit; cursor: pointer; }
-			html[data-vtop-dark=true] #${MARKER_ID} .es-sort-tools { color: #b1bfd1 !important; }
-			html[data-vtop-dark=true] #${MARKER_ID} .es-table thead th { background: #1c222b !important; color: #b1bfd1 !important; }
+			#${MARKER_ID} .es-reset-sort { border: 0; background: transparent; padding: 4px; color: #1d4ed8; font: inherit; font-size: 12px; cursor: pointer; }
+			html[data-vtop-dark=true] #${MARKER_ID} .es-table thead th { background: var(--vtop-raised, #222327) !important; color: #b1bfd1 !important; }
 			html[data-vtop-dark=true] #${MARKER_ID} th[aria-sort=ascending], html[data-vtop-dark=true] #${MARKER_ID} th[aria-sort=descending], html[data-vtop-dark=true] #${MARKER_ID} .es-reset-sort { color: #93b8ff !important; }
 			#${MARKER_ID} .es-table tbody tr {
 				border-bottom: 1px solid #f1f5f9;
@@ -262,17 +260,13 @@
 				color: #94a3b8;
 				font-size: 13px;
 			}
-			/* Section divider row in "All" view */
-			#${MARKER_ID} .es-section-row td {
-				background: #f8fafc;
-				font-size: 11px;
-				font-weight: 700;
-				letter-spacing: 0.06em;
-				text-transform: uppercase;
-				padding: 5px 12px;
-				color: #64748b;
-				border-bottom: 1px solid #e2e8f0;
-			}
+			#${MARKER_ID} .es-section { min-width: 0; max-width: 100%; margin-bottom: 20px; }
+			#${MARKER_ID} .es-section:last-child { margin-bottom: 0; }
+			#${MARKER_ID} .es-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+			#${MARKER_ID} .es-section-title { display: flex; align-items: center; gap: 8px; margin: 0; }
+			#${MARKER_ID} .es-section-title .es-exam-badge { font-size: 12px; }
+			#${MARKER_ID} .es-section-done { font-size: 11px; font-weight: 500; color: #15803d; }
+			html[data-vtop-dark=true] #${MARKER_ID} .es-section-done { color: #86efac !important; }
 		`;
 		wrapper.appendChild(style);
 
@@ -285,7 +279,7 @@
 		tableContainer.id = MARKER_ID + "-body";
 
 		// ── makeRow defined FIRST (before renderTable uses it) ──────────
-		const makeRow = (exam, sKey, showExamCol) => {
+		const makeRow = (exam) => {
 			const now = new Date(); now.setHours(0, 0, 0, 0);
 			const examDateObj = parseDate(exam.examDate);
 			const isPast = examDateObj && examDateObj < now;
@@ -301,12 +295,9 @@
 				}
 			}
 
-			const sKeyLower = sKey.toLowerCase().replace(/[^a-z0-9]/g, "");
 			const typeClass = (exam.courseType || "").toLowerCase().replace(/[^a-z]/g, "");
 			const seatParts = [exam.venue, exam.seatLocation, exam.seatNo ? "#" + exam.seatNo : null].filter(Boolean);
 			const seatHtml = seatParts.length ? `<span class="es-seat-info">${escapeHTML(seatParts.join(" · "))}</span>` : `<span style="color:#cbd5e1">—</span>`;
-			const examBadgeHtml = showExamCol
-				? `<td><span class="es-exam-badge ${sKeyLower}">${escapeHTML(sKey)}</span></td>` : "";
 
 			tr.innerHTML = `
 				<td class="col-no">${exam.sNo}</td>
@@ -314,7 +305,6 @@
 				<td class="col-title">${escapeHTML(exam.courseTitle)}</td>
 				<td><span class="es-type-badge ${typeClass}">${escapeHTML(exam.courseType || "—")}</span></td>
 				<td style="white-space:nowrap;font-size:12px;color:#64748b">${escapeHTML(exam.slot || "—")}</td>
-				${examBadgeHtml}
 				<td class="es-date-cell">${escapeHTML(exam.examDate) || "<span style='color:#cbd5e1'>—</span>"}${cdHtml}</td>
 				<td style="white-space:nowrap;font-size:12px">${escapeHTML(sessionLabel(exam.examSession) || "—")}</td>
 				<td style="white-space:nowrap;font-size:12px">${escapeHTML(exam.examTime || "—")}</td>
@@ -325,32 +315,36 @@
 
 		const columns = [
 			["sNo", "#", "col-no"], ["courseCode", "Course Code"], ["courseTitle", "Course Title"],
-			["courseType", "Type"], ["slot", "Slot"], ["section", "Exam"], ["examDate", "Date"],
+			["courseType", "Type"], ["slot", "Slot"], ["examDate", "Date"],
 			["examSession", "Session"], ["examTime", "Time"], ["venueSeat", "Venue / Seat"],
 		];
-		let activeTab = "All";
-		let sortKey = null, sortDirection = "asc";
-		const allEntries = Object.entries(sections).flatMap(([section, exams]) => exams.map(exam => ({ ...exam, section })));
-		const sortTools = document.createElement("div"); sortTools.className = "es-sort-tools";
-		const sortStatus = document.createElement("span"); sortStatus.setAttribute("role", "status");
-		const resetSort = document.createElement("button"); resetSort.type = "button"; resetSort.className = "es-reset-sort"; resetSort.textContent = "Reset order";
-		sortTools.append(sortStatus, resetSort);
-
-		const renderTable = (tabKey) => {
-			activeTab = tabKey;
-			tableContainer.replaceChildren();
+		const sortStates = new Map();
+		const sectionOrder = ["FAT", "CAT2", "CAT1"];
+		const orderedKeys = [...sectionOrder.filter(key => sections[key]), ...Object.keys(sections).filter(key => !sectionOrder.includes(key))];
+		const renderSection = (section) => {
+			const { key: sortKey = null, direction: sortDirection = "asc" } = sortStates.get(section) || {};
+			const group = document.createElement("section"); group.className = "es-section"; group.dataset.section = section;
+			group.setAttribute("aria-label", `${section} exam schedule`);
+			const heading = document.createElement("div"); heading.className = "es-section-heading";
+			const title = document.createElement("h3"); title.className = "es-section-title";
+			const badge = document.createElement("span"); badge.className = `es-exam-badge ${section.toLowerCase().replace(/[^a-z0-9]/g, "")}`; badge.textContent = section;
+			title.appendChild(badge);
+			if (isSectionDone(sections[section])) {
+				const done = document.createElement("span"); done.className = "es-section-done"; done.textContent = "✓ Done"; title.appendChild(done);
+			}
+			const resetSort = document.createElement("button"); resetSort.type = "button"; resetSort.className = "es-reset-sort"; resetSort.textContent = "Reset order";
+			resetSort.setAttribute("aria-label", `Reset ${section} order`); resetSort.hidden = !sortKey;
+			heading.append(title, resetSort); group.appendChild(heading);
 			const wrap = document.createElement("div"); wrap.className = "es-table-wrap";
 			const table = document.createElement("table"); table.className = "es-table";
-			const showExamCol = tabKey === "All";
-			const visibleColumns = columns.filter(([key]) => showExamCol || key !== "section");
-			const colCount = visibleColumns.length;
+			table.setAttribute("aria-label", `${section} exams`);
 			const thead = document.createElement("thead"), header = document.createElement("tr");
-			for (const [key, label, className] of visibleColumns) {
+			for (const [key, label, className] of columns) {
 				const th = document.createElement("th"); th.scope = "col";
 				if (className) th.className = className;
 				th.setAttribute("aria-sort", sortKey === key ? sortDirection === "asc" ? "ascending" : "descending" : "none");
 				const button = document.createElement("button"); button.type = "button"; button.className = "es-sort"; button.dataset.sort = key;
-				button.setAttribute("aria-label", `Sort by ${label === "#" ? "number" : label}, ${sortKey === key && sortDirection === "asc" ? "descending" : "ascending"}`);
+				button.setAttribute("aria-label", `Sort ${section} by ${label === "#" ? "number" : label}, ${sortKey === key && sortDirection === "asc" ? "descending" : "ascending"}`);
 				button.appendChild(document.createTextNode(label));
 				const arrow = document.createElement("span"); arrow.setAttribute("aria-hidden", "true");
 				arrow.textContent = sortKey !== key ? "↕" : sortDirection === "asc" ? "↑" : "↓";
@@ -358,41 +352,34 @@
 			}
 			thead.appendChild(header); table.appendChild(thead);
 			const tbody = document.createElement("tbody");
-			let rowCount = 0;
-			if (showExamCol && !sortKey) {
-				const SECTION_ORDER = ["FAT", "CAT2", "CAT1"];
-				const orderedKeys = [...SECTION_ORDER.filter(key => sections[key]), ...Object.keys(sections).filter(key => !SECTION_ORDER.includes(key))];
-				for (const section of orderedKeys) {
-					const exams = sections[section] || []; if (!exams.length) continue;
-					const divider = document.createElement("tr"); divider.className = "es-section-row";
-					const label = document.createElement("td"); label.colSpan = colCount; label.textContent = `${section}${isSectionDone(exams) ? " ✓ Done" : ""}`;
-					divider.appendChild(label); tbody.appendChild(divider);
-					for (const exam of exams) { tbody.appendChild(makeRow(exam, section, true)); rowCount++; }
-				}
-			} else {
-				let exams = showExamCol ? allEntries : allEntries.filter(exam => exam.section === tabKey);
-				if (sortKey) exams = VTopExamSort.sortExams(exams, sortKey, sortDirection);
-				for (const exam of exams) { tbody.appendChild(makeRow(exam, exam.section, showExamCol)); rowCount++; }
-			}
-			if (!rowCount) {
-				const row = document.createElement("tr"), cell = document.createElement("td"); cell.colSpan = colCount; cell.className = "es-empty"; cell.textContent = "No exams found";
+			const exams = sortKey ? VTopExamSort.sortExams(sections[section], sortKey, sortDirection) : sections[section];
+			for (const exam of exams) tbody.appendChild(makeRow(exam));
+			if (!exams.length) {
+				const row = document.createElement("tr"), cell = document.createElement("td"); cell.colSpan = columns.length; cell.className = "es-empty"; cell.textContent = "No exams found";
 				row.appendChild(cell); tbody.appendChild(row);
 			}
 			table.appendChild(tbody);
 			const scroll = document.createElement("div"); scroll.className = "es-scroll-inner"; scroll.appendChild(table);
-			wrap.appendChild(scroll); tableContainer.appendChild(wrap);
-			resetSort.hidden = !sortKey;
-			sortStatus.textContent = sortKey ? `Sorted by ${columns.find(([key]) => key === sortKey)[1]}, ${sortDirection === "asc" ? "ascending" : "descending"}.` : "Click a column heading to sort.";
+			wrap.appendChild(scroll); group.appendChild(wrap);
+			return group;
+		};
+		const renderTable = (tabKey) => {
+			const keys = tabKey === "All" ? orderedKeys : [tabKey];
+			tableContainer.replaceChildren(...keys.map(renderSection));
 		};
 		tableContainer.addEventListener("click", event => {
-			const button = event.target.closest("button[data-sort]"); if (!button) return;
+			const button = event.target.closest("button[data-sort], .es-reset-sort"); if (!button) return;
 			event.preventDefault(); event.stopPropagation();
+			const group = button.closest(".es-section"), section = group.dataset.section;
 			const key = button.dataset.sort;
-			sortDirection = sortKey === key && sortDirection === "asc" ? "desc" : "asc"; sortKey = key;
-			renderTable(activeTab);
-			tableContainer.querySelector(`button[data-sort="${key}"]`)?.focus({ preventScroll: true });
+			if (key) {
+				const current = sortStates.get(section);
+				sortStates.set(section, { key, direction: current?.key === key && current.direction === "asc" ? "desc" : "asc" });
+			} else sortStates.delete(section);
+			const replacement = renderSection(section);
+			group.replaceWith(replacement);
+			replacement.querySelector(key ? `button[data-sort="${key}"]` : "button[data-sort]")?.focus({ preventScroll: true });
 		});
-		resetSort.addEventListener("click", () => { sortKey = null; renderTable(activeTab); });
 
 		// Build tab buttons — type="button" REQUIRED to prevent form submission
 		for (const tabKey of TAB_ORDER) {
@@ -427,7 +414,7 @@
 			renderTable(tabKey);
 		});
 
-		wrapper.append(tabBar, sortTools);
+		wrapper.appendChild(tabBar);
 		renderTable("All");
 		wrapper.appendChild(tableContainer);
 

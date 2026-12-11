@@ -3,7 +3,7 @@
 	"name": "VTop+",
 	"short_name": "VTop+",
 	"description": "An open source browser extension giving superpowers to VTOP.",
-	"version": "1.3.3",
+	"version": "1.3.4",
 	"author": "Pallab Das",
 	"browser_specific_settings": {
 		"gecko": {

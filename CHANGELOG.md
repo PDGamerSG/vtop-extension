@@ -4,6 +4,15 @@ All notable changes to VTop+ are documented here.
 
 ---
 
+## [1.3.4] - 2026-11-16
+
+### Fixed
+- Compact horizontal timetable spacing and narrower day/lunch columns fit more of the week on laptop screens; scrolling stays inside the timetable on smaller screens. Vertical layout and full PNG export are preserved.
+- FAT, CAT2, and CAT1 each have their own sortable table and reset control. Sorting one section leaves the other sections in place, and each section retains its order when switching tabs.
+- Remove the repeated sorting instructions and timetable orientation hint; column arrows show the active direction and Reset order appears beside the section title after sorting.
+
+---
+
 ## [1.3.3] - 2026-11-15
 
 ### Fixed
