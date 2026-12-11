@@ -66,6 +66,9 @@ h1, h2, p { margin: 0; }
 .calculator-page select { margin-top: 6px; }
 .field-help { font-size: 12px; margin: 8px 0 18px; }
 .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (min-width: 481px) {
+  #summary-inputs[data-automatic="true"] .field-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .grade-import { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
 .grade-import .field-help { margin: 0 0 10px; }
 .grade-import .text-button { margin-left: 12px; }

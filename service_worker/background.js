@@ -1,3 +1,5 @@
+if (typeof importScripts === "function") importScripts("../js/course_download.js");
+
 const IS_FIREFOX = typeof browser !== "undefined" && browser.runtime?.id;
 
 let course = "";
@@ -5,14 +7,16 @@ let faculty_slot = "";
 let module_wise = true;
 let data = {};
 let pendingDownloadName = null;
+const pendingCourseDownloadNames = new Map();
 
 chrome.runtime.onMessage.addListener((request, sender) => {
   if (request.message === "open-gpa-calculator") {
     (async () => {
-      const source = sender.tab || (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
-      const url = new URL(chrome.runtime.getURL("html/gpa.html"));
+      const extension = globalThis.browser ?? chrome;
+      const source = sender.tab || (await extension.tabs.query({ active: true, currentWindow: true }))[0];
+      const url = new URL(extension.runtime.getURL("html/gpa.html"));
       if (source?.id && /^https?:\/\/(vtop|vtopcc)\.vit\.ac\.in\//.test(source.url || "")) url.searchParams.set("tab", source.id);
-      await chrome.tabs.create({ url: url.href, ...(source?.id ? { windowId: source.windowId, openerTabId: source.id } : {}) });
+      await extension.tabs.create({ url: url.href, ...(source?.id ? { windowId: source.windowId, openerTabId: source.id } : {}) });
     })().catch(console.warn);
   }
   if (request.message === "table_name" || request.message === "fac_upload_name") {
@@ -29,18 +33,10 @@ chrome.runtime.onMessage.addListener((request, sender) => {
   }
 });
 
-/* Sends a message to the content script */
-const returnMessage = (MessageToReturn) => {
-  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-    for (let tab of tabs) {
-      if (tab.url && tab.url.includes("vtop")) {
-        chrome.tabs.sendMessage(tab.id, {
-          message: MessageToReturn,
-        }).catch(() => { });
-        break;
-      }
-    }
-  });
+/* Update the tab that made the request, including tabs in the background. */
+const returnMessage = (message, tabId) => {
+  if (!Number.isInteger(tabId) || tabId < 0) return;
+  chrome.tabs.sendMessage(tabId, { message }).catch(() => { });
 };
 
 // Trigger download from course_page
@@ -48,17 +44,34 @@ const trigger_download = (request) => {
   course = request.data.course;
   faculty_slot = request.data.faculty_slot;
   module_wise = request.data.module_wise;
+  const isBulk = request.data.bulk === true || request.data.link_data.length > 1;
   request.data.link_data.forEach((link) => {
     if (!link.url) return;
-    const options = {
+    const options = globalThis.VTopCourseDownloads.downloadOptions({
       url: link.url,
-      conflictAction: "uniquify",
-      saveAs: true,
+      title: link.title,
+      bulk: isBulk,
+      isFirefox: IS_FIREFOX,
+    });
+    const extension = globalThis.browser ?? chrome;
+    const rememberName = downloadId => {
+      if (!downloadId || IS_FIREFOX || !link.title) return;
+      pendingCourseDownloadNames.set(downloadId, link.title);
     };
-    if (IS_FIREFOX && link.title) {
-      options.filename = link.title;
+    try {
+      // Firefox exposes downloads.download as a Promise API. Chrome's callback
+      // API is retained for its filename-determining flow, while modern
+      // Promise-returning implementations are accepted in both browsers.
+      const result = IS_FIREFOX
+        ? extension.downloads.download(options)
+        : extension.downloads.download(options, downloadId => {
+          if (chrome.runtime.lastError) return;
+          rememberName(downloadId);
+        });
+      if (result?.then) result.then(rememberName).catch(console.warn);
+    } catch (error) {
+      console.warn("VTop+: Could not start download", error);
     }
-    chrome.downloads.download(options);
   });
 };
 
@@ -102,16 +115,18 @@ if (!IS_FIREFOX) chrome.downloads.onDeterminingFilename.addListener((item, sugge
         ? item.filename.slice(0, lastDot)
         : item.filename;
 
-      const ld = data && data.link_data && data.link_data[0];
+      const ld = pendingCourseDownloadNames.get(item.id) || (data && data.link_data && data.link_data.length === 1 ? data.link_data[0] : null);
       if (ld) {
         const filename = (ld.title || "file") + fileExt;
         suggest({ filename: filename });
+        pendingCourseDownloadNames.delete(item.id);
       } else {
         // VTOP server filename format: SEMESTER_COURSEID_TYPE_YYYY-MM-DD_MaterialName
         const dateMatch = nameNoExt.match(/_\d{4}-\d{2}-\d{2}_(.+)$/);
         const derivedName = pendingDownloadName || (dateMatch ? dateMatch[1] : null);
         suggest({ filename: derivedName ? derivedName.replace(/[/:*?"<>|\\]/g, "_") + fileExt : item.filename });
         pendingDownloadName = null;
+        pendingCourseDownloadNames.delete(item.id);
       }
       course = "";
       faculty_slot = "";
@@ -142,47 +157,48 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 chrome.webRequest.onCompleted.addListener(
   async (details) => {
     let link = details["url"];
+    const notify = message => returnMessage(message, details.tabId);
     if (link.indexOf("doStudentMarkView") !== -1) {
-      returnMessage("mark_view_page");
+      notify("mark_view_page");
     } else if (
       link.indexOf("processViewStudentAttendance") !== -1 ||
       link.indexOf("processBackAttendanceDetails") !== -1
     ) {
-      returnMessage("view_attendance");
+      notify("view_attendance");
     } else if (link.indexOf("menu.js") !== -1 || link.indexOf("home") !== -1) {
       if (link.indexOf("menu.js") !== -1) await sleep(500);
-      returnMessage("nav_bar_change");
+      notify("nav_bar_change");
       if (link.indexOf("home") !== -1) {
         await sleep(500);
-        returnMessage("dashboard");
+        notify("dashboard");
       }
     } else if (link.indexOf("processViewStudentCourseDetail") !== -1) {
-      returnMessage("course_page_change");
+      notify("course_page_change");
     } else if (
       link.indexOf("doDigitalAssignment") !== -1 ||
       link.indexOf("sweetalert.min.js") != -1 ||
       link.indexOf("glyphicons-halflings-regular.woff2") != -1
     ) {
       await sleep(300);
-      returnMessage("da_upload");
+      notify("da_upload");
     } else if (link.indexOf("vtopcc.vit.ac.in/vtop/vtopLogin") !== -1) {
-      returnMessage("vtopcc_captcha");
+      notify("vtopcc_captcha");
     } else if (
       link.indexOf("vtop/doLogin") !== -1 ||
       link.indexOf("goHomePage") !== -1
     ) {
-      returnMessage("vtopcc_nav_bar");
-      returnMessage("dashboard");
+      notify("vtopcc_nav_bar");
+      notify("dashboard");
     } else if (link.indexOf("processViewTimeTable") !== -1) {
-      returnMessage("time_table");
+      notify("time_table");
     } else if (link.indexOf("processStudExamSchedule") !== -1) {
       // Form submitted — results loaded
       await sleep(400);
-      returnMessage("exam_schedule");
+      notify("exam_schedule");
     } else if (link.indexOf("StudExamSchedule") !== -1 && link.indexOf("process") === -1) {
       // Initial page navigation to exam schedule
       await sleep(800);
-      returnMessage("exam_schedule");
+      notify("exam_schedule");
     }
   },
   {

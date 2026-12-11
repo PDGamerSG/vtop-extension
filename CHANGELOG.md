@@ -4,6 +4,17 @@ All notable changes to VTop+ are documented here.
 
 ---
 
+## [1.3.5] - 2026-11-24
+
+### Fixed
+- Firefox popup sync now labels cached Grade History data as saved and includes the refresh error instead of reporting a failed request as freshly synced.
+- Chrome and Firefox builds share the same popup status behavior and are covered by the browser verification pass.
+- Firefox course-material downloads preserve PDF filenames and the background request router updates the tab that initiated each VTOP request.
+- The Vellore toolbar no longer initializes on VTOPCC pages, leaving the Chennai-specific toolbar as the only campus toolbar.
+- Remove the stale captcha weights resource declaration; the solver already ships its weights in the injected bitmap module.
+
+---
+
 ## [1.3.4] - 2026-11-16
 
 ### Fixed

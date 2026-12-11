@@ -2,6 +2,11 @@
 // VTop+ Navbar — Shortcut buttons + Dark Mode toggle
 // ============================================================
 
+// VTOPCC has its own campus-specific toolbar in navbarcc.js.  This content
+// script is also declared for that host so shared assets load consistently,
+// but must never create the Vellore toolbar there.
+const isVtopCCHost = window.location.hostname === "vtopcc.vit.ac.in";
+
 // ---- Dark Mode ----
 
 let isDarkModeActive = false;
@@ -264,6 +269,7 @@ const buildNavbar = (items_list) => {
 };
 
 const nav_bar_change = () => {
+	if (isVtopCCHost) return;
 	// Don't duplicate
 	if (document.getElementById("vtop-navbar")) return;
 
@@ -324,7 +330,7 @@ if (
 }
 
 // Initial load — set up navbar
-if (!document.getElementById("vtop-navbar")) {
+if (!isVtopCCHost && !document.getElementById("vtop-navbar")) {
 	if (document.readyState === "complete") {
 		// document_idle may fire after window.load on Firefox — run immediately
 		nav_bar_change();

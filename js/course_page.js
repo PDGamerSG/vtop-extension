@@ -72,31 +72,186 @@ let course_details = () => {
   return { course, faculty_slot };
 };
 
-//Get the individual link beside the individual check box
-const checkbox_link = (chk) => {
-  if (chk.parentNode === null) return [];
-
-  return Array.from(chk.parentNode.children).filter(function (child) {
-    return child !== chk;
-  });
+const courseDownloadApi = globalThis.VTopCourseDownloads || {
+  selectedEntries: entries => entries.filter(entry => entry.selected).map(entry => entry.link).filter(Boolean),
 };
 
-//Download Files "All" or "Selected"
-const download_files = (type) => {
-  let all_links = Array.from(document.querySelectorAll(".check-input"));
+const MATERIAL_CHECKBOX_ATTRIBUTE = "data-vit-course-material-checkbox";
+const loadingCourseForms = new WeakSet();
 
-  all_links = all_links
-    .filter((link) => type === "all" || link["checked"])
-    .map((link, index) => get_link_details(checkbox_link(link)[0], index));
+const getMaterialCheckboxes = () => Array.from(document.querySelectorAll(`input[${MATERIAL_CHECKBOX_ATTRIBUTE}]`));
 
-  const { course, faculty_slot } = course_details();
+const getCourseMaterialsFieldset = (scope = document) => Array.from(scope.querySelectorAll("fieldset")).find(fieldset =>
+  /^Course Materials$/i.test(fieldset.querySelector("legend")?.textContent.trim() || "")
+);
 
-  return trigger_download({
-    link_data: all_links,
-    course: course,
-    faculty_slot: faculty_slot,
-    module_wise: moduleWise,
+const setBulkDownloadStatus = (status, message, isError = false) => {
+  if (!status?.isConnected) return;
+  status.textContent = message;
+  status.style.color = isError ? "#b91c1c" : "#64748b";
+};
+
+const updateMaterialSelectionControls = () => {
+  const checkboxes = getMaterialCheckboxes();
+  const selectedCount = checkboxes.filter(checkbox => checkbox.checked).length;
+  const courseSelect = document.getElementById("courseId");
+  const hasCourse = !courseSelect || (
+    isRegisteredCourseOption(courseSelect.selectedOptions[0]) && !loadingCourseForms.has(courseSelect.form)
+  );
+  const master = document.getElementById("vit-course-material-select-all");
+  const count = document.getElementById("vit-course-material-selection-count");
+  const downloadSelected = document.getElementById("vit-course-download-selected");
+  if (master) {
+    master.checked = checkboxes.length > 0 && selectedCount === checkboxes.length;
+    master.indeterminate = selectedCount > 0 && selectedCount < checkboxes.length;
+    master.disabled = !hasCourse || checkboxes.length === 0;
+  }
+  if (count) count.textContent = `${selectedCount} selected`;
+  if (downloadSelected) downloadSelected.disabled = !hasCourse || selectedCount === 0;
+};
+
+const addMaterialCheckbox = (element, kind) => {
+  if (!element || element.dataset.vitMaterialEnhanced === "true") return;
+
+  const checkbox = document.createElement("input");
+  checkbox.type = "checkbox";
+  checkbox.className = "check-input";
+  checkbox.setAttribute(MATERIAL_CHECKBOX_ATTRIBUTE, "");
+  checkbox.setAttribute("aria-label", `Select ${element.dataset.vitOriginalTitle || element.textContent.trim() || "course material"}`);
+  checkbox.style.cssText = "width:16px;height:16px;margin-right:6px;vertical-align:middle;cursor:pointer;accent-color:#2563eb;";
+  checkbox._vitMaterialElement = element;
+  checkbox._vitMaterialKind = kind;
+  checkbox.addEventListener("change", updateMaterialSelectionControls);
+
+  element.parentNode?.insertBefore(checkbox, element);
+  element.dataset.vitMaterialEnhanced = "true";
+};
+
+const enhanceMaterialSelection = () => {
+  const referenceMaterials = Array.from(document.querySelectorAll(".btn-link"))
+    .filter(material => !material.innerHTML.includes("Web Material"));
+  referenceMaterials.forEach(material => addMaterialCheckbox(material, "reference"));
+
+  document.querySelectorAll("button.download-btn[data-fileid]").forEach(button => {
+    addMaterialCheckbox(button, "faculty");
   });
+
+  updateMaterialSelectionControls();
+};
+
+const getSelectedMaterialEntries = () => {
+  const entries = getMaterialCheckboxes().map(checkbox => ({
+    selected: checkbox.checked,
+    link: {
+      element: checkbox._vitMaterialElement,
+      kind: checkbox._vitMaterialKind,
+    },
+  }));
+  return courseDownloadApi.selectedEntries(entries);
+};
+
+const downloadSelectedMaterials = async () => {
+  const status = document.getElementById("vit-course-material-status");
+  const courseSelect = document.getElementById("courseId");
+  const activeCourse = courseSelect?.selectedOptions[0];
+  const isCurrentCourse = () => status?.isConnected && (!courseSelect || (
+    courseSelect.isConnected && courseSelect.selectedOptions[0] === activeCourse
+  ));
+  const selectedMaterials = getSelectedMaterialEntries();
+  if (selectedMaterials.length === 0) {
+    setBulkDownloadStatus(status, "Select at least one course material first.", true);
+    return;
+  }
+
+  const referenceLinks = selectedMaterials
+    .filter(material => material.kind === "reference")
+    .map((material, index) => get_link_details(material.element, index))
+    .filter(link => link.url);
+  const facultyButtons = selectedMaterials
+    .filter(material => material.kind === "faculty")
+    .map(material => material.element)
+    .filter(Boolean);
+  const materialCount = referenceLinks.length + facultyButtons.length;
+  if (materialCount === 0) {
+    setBulkDownloadStatus(status, "The selected materials have no downloadable files.", true);
+    return;
+  }
+
+  if (referenceLinks.length > 0) {
+    let course = "";
+    let faculty_slot = "";
+    try {
+      ({ course, faculty_slot } = course_details());
+    } catch (error) {
+      console.warn("[VTop+] Could not read legacy course details", error);
+    }
+    trigger_download({
+      link_data: referenceLinks,
+      course,
+      faculty_slot,
+      module_wise: moduleWise,
+      bulk: selectedMaterials.length > 1,
+    });
+  }
+
+  let failedFacultyDownloads = 0;
+  for (let index = 0; index < facultyButtons.length; index += 1) {
+    if (!isCurrentCourse()) return;
+    setBulkDownloadStatus(status, `Downloading ${index + 1} of ${materialCount} materials…`);
+    const downloaded = await downloadCourseMaterial(facultyButtons[index]);
+    if (!downloaded) failedFacultyDownloads += 1;
+  }
+
+  if (!isCurrentCourse()) return;
+  if (failedFacultyDownloads > 0) {
+    setBulkDownloadStatus(status, `${materialCount - failedFacultyDownloads} downloaded; ${failedFacultyDownloads} failed.`, true);
+  } else {
+    setBulkDownloadStatus(status, `${materialCount} material${materialCount === 1 ? "" : "s"} queued for download.`);
+  }
+};
+
+const addMaterialSelectionControls = (footer) => {
+  if (!footer || document.getElementById("vit-course-download-controls")) return;
+
+  const controls = document.createElement("div");
+  controls.id = "vit-course-download-controls";
+  controls.dataset.vtopUi = "";
+  controls.style.cssText = "display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 2px;";
+
+  const masterLabel = document.createElement("label");
+  masterLabel.style.cssText = "display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;cursor:pointer;";
+  const master = document.createElement("input");
+  master.type = "checkbox";
+  master.id = "vit-course-material-select-all";
+  master.setAttribute("aria-label", "Select all course materials");
+  master.style.cssText = "width:16px;height:16px;cursor:pointer;accent-color:#2563eb;";
+  master.addEventListener("change", () => {
+    getMaterialCheckboxes().forEach(checkbox => { checkbox.checked = master.checked; });
+    updateMaterialSelectionControls();
+  });
+  masterLabel.append(master, document.createTextNode("Select all materials"));
+
+  const count = document.createElement("span");
+  count.id = "vit-course-material-selection-count";
+  count.style.cssText = "font-size:12px;color:#64748b;";
+
+  const status = document.createElement("span");
+  status.id = "vit-course-material-status";
+  status.setAttribute("role", "status");
+  status.style.cssText = "font-size:12px;";
+
+  const downloadSelected = document.createElement("button");
+  downloadSelected.type = "button";
+  downloadSelected.id = "vit-course-download-selected";
+  downloadSelected.className = "btn btn-primary";
+  downloadSelected.textContent = "Download selected files";
+  downloadSelected.style.cssText = "padding:3px 16px;font-size:13px;margin-left:5px;";
+  downloadSelected.addEventListener("click", downloadSelectedMaterials);
+
+  controls.append(masterLabel, count, downloadSelected, status);
+  const legend = footer.querySelector("legend");
+  if (legend) legend.insertAdjacentElement("afterend", controls);
+  else footer.prepend(controls);
 };
 
 const modify_page = () => {
@@ -110,7 +265,7 @@ const modify_page = () => {
   /* ADD MODULE-WISE TOGGLE SWITCH */
   let targetElement = document.querySelector("#CoursePageLectureDetail > div:nth-child(11) > div.form-group.col-sm-12.row.mb-3");
 
-  if (targetElement) {
+  if (targetElement && !targetElement.querySelector("[data-vit-module-toggle]")) {
     let toggleWrapper = document.createElement("div");
     toggleWrapper.style.display = "flex";
     toggleWrapper.style.alignItems = "center";
@@ -125,6 +280,7 @@ const modify_page = () => {
     toggleLabel.style.fontWeight = "bold";
 
     let toggleCheckbox = document.createElement("input");
+    toggleCheckbox.setAttribute("data-vit-module-toggle", "");
     toggleCheckbox.type = "checkbox";
     toggleCheckbox.checked = true;
     toggleCheckbox.style.width = "18px";
@@ -145,6 +301,7 @@ const modify_page = () => {
   let ref_material = material.filter(m => !m.innerHTML.includes("Web Material"));
 
   ref_material.forEach((elem, index) => {
+    if (elem.dataset.vitDownloadHandler === "true") return;
     elem.addEventListener("click", (event) => {
       event.preventDefault();
       const { course: c, faculty_slot: fs } = getCourseInfo();
@@ -155,37 +312,31 @@ const modify_page = () => {
         module_wise: moduleWise,
       });
     });
+    elem.dataset.vitDownloadHandler = "true";
   });
 
   // Save original material title before overwriting with index tooltip
   for (let i = 0; i < ref_material.length; i++) {
-    ref_material[i].dataset.vitOriginalTitle = ref_material[i].getAttribute("title") || ref_material[i].innerText.trim() || "";
+    if (!ref_material[i].dataset.vitOriginalTitle) {
+      ref_material[i].dataset.vitOriginalTitle = ref_material[i].getAttribute("title") || ref_material[i].innerText.trim() || "";
+    }
     ref_material[i].setAttribute("title", i + 1);
   }
+  enhanceMaterialSelection();
 
-  /* Download buttons at the bottom of the page */
+  /* Add selection and bulk-download controls to the current materials layout. */
   let footer = document.getElementsByClassName("form-group col-md-4")[2];
-  if (!footer) return;
-  footer.className = "form-group col-md-6";
-
-  let download_all_d = document.getElementById("backButton").cloneNode(true);
-  download_all_d.removeAttribute("href");
-  download_all_d.removeAttribute("onclick");
-  download_all_d.innerText = "Download all files";
-  download_all_d.style = "padding:3px 16px;font-size:13px; margin-left:5px;";
-  download_all_d.onclick = () => download_files("all");
-  footer.appendChild(download_all_d);
-
-  let download_selected_d = download_all_d.cloneNode(true);
-  download_selected_d.innerText = "Download selected files";
-  download_selected_d.onclick = () => download_files("selected");
-  footer.appendChild(download_selected_d);
+  const materialsFieldset = getCourseMaterialsFieldset();
+  const controlHost = materialsFieldset || footer;
+  if (!controlHost) return;
+  if (footer) footer.className = "form-group col-md-6";
+  addMaterialSelectionControls(controlHost);
+  updateMaterialSelectionControls();
 };
 
 // ── Semester Filter for Course Dropdown ──
 let lastActiveFilter = "all";
 let lastActiveYear = "latest";
-let lastSelectedCourse = "";
 const COURSE_FILTER_STORAGE_KEY = "vitCourseFilter";
 const getCourseFilterStorageKey = () => {
   const student = document.querySelector('input[name="authorizedID"]')?.value || "student";
@@ -203,20 +354,39 @@ const getAcademicYear = (text) => {
 const saveCourseFilter = () => {
   if (!chrome.storage?.local) return;
   chrome.storage.local.set({
-    [getCourseFilterStorageKey()]: { semester: lastActiveFilter, year: lastActiveYear, course: lastSelectedCourse },
+    [getCourseFilterStorageKey()]: { semester: lastActiveFilter, year: lastActiveYear },
   });
 };
 
-const addSemesterFilter = () => {
-  const FILTER_ID = "vit-ext-semester-filter";
-  if (document.getElementById(FILTER_ID)) return;
+// VTOP's blockGUI uses this element before submitting the native course request.
+document.addEventListener("change", ({ target }) => {
+  if (!target.matches?.("select#courseId") || !target.getAttribute("onchange")?.includes("getCourseDetail(")) return;
+  if (!target.selectedOptions[0]?.dataset.courseid || document.getElementById("popup")) return;
 
-  const courseSelect = document.getElementById("courseId");
-  if (!courseSelect) return;
+  const popup = document.createElement("div");
+  popup.id = "popup";
+  popup.style.display = "none";
+  popup.textContent = "Loading course…";
+  document.body.appendChild(popup);
+}, true);
+
+const isRegisteredCourseOption = option => Boolean(option?.dataset.courseid || option?.value);
+
+const hideClearedCoursePanels = (courseSelect) => {
+  if (isRegisteredCourseOption(courseSelect.selectedOptions[0]) || !courseSelect.form) return;
+  const materials = getCourseMaterialsFieldset(courseSelect.form);
+  const details = courseSelect.form.querySelector("#courseAccordion")?.closest("fieldset");
+  // The blank option sends no request, so VTOP leaves the last course's panels in place.
+  if (materials) materials.hidden = true;
+  if (details) details.hidden = true;
+};
+
+const addSemesterFilter = (courseSelect, startFresh) => {
+  const FILTER_ID = "vit-ext-semester-filter";
 
   const allOptions = Array.from(courseSelect.options);
-  const defaultOption = allOptions.find(o => o.value === "");
-  const courseOptions = allOptions.filter(o => o.value !== "");
+  const defaultOption = allOptions.find(option => !isRegisteredCourseOption(option));
+  const courseOptions = allOptions.filter(isRegisteredCourseOption);
   if (courseOptions.length === 0) return;
 
   const optionInfo = courseOptions.map(option => ({ option, year: getAcademicYear(option.textContent) }));
@@ -237,7 +407,7 @@ const addSemesterFilter = () => {
   filterBar.id = FILTER_ID;
   filterBar.dataset.vtopUi = "";
   filterBar._vitCourseSelect = courseSelect;
-  let userInteracted = false;
+  let filterChanged = false;
   Object.assign(filterBar.style, {
     display: "flex",
     alignItems: "center",
@@ -319,7 +489,7 @@ const addSemesterFilter = () => {
       if (activeKey !== key) Object.assign(btn.style, BTN_INACTIVE);
     });
     btn.addEventListener("click", () => {
-      userInteracted = true;
+      filterChanged = true;
       filterCourses(key, lastActiveYear);
     });
     semesterGroup.appendChild(btn);
@@ -374,7 +544,7 @@ const addSemesterFilter = () => {
   yearSelect.value = [...yearSelect.options].some(option => option.value === initialYear) ? initialYear : latestYear;
   lastActiveYear = yearSelect.value;
   yearSelect.addEventListener("change", () => {
-    userInteracted = true;
+    filterChanged = true;
     filterCourses(lastActiveFilter, yearSelect.value);
   });
   // Pick the year first; the semester counts then reflect that year.
@@ -461,11 +631,8 @@ const addSemesterFilter = () => {
   actions.appendChild(hideDetailBtn);
 
   const filterCourses = (key, yearKey, persist = true) => {
-    const selectedValue = courseSelect.value || lastSelectedCourse;
-    const selectedYear = yearKey === "latest" ? latestYear : yearKey;
-
-    while (courseSelect.options.length > 0) courseSelect.remove(0);
-    if (defaultOption) courseSelect.appendChild(defaultOption.cloneNode(true));
+    const selection = courseSelect.selectedOptions[0];
+    const selectedYear = yearKey === "all" || years.some(year => year.key === yearKey) ? yearKey : latestYear;
 
     const filtered = optionInfo.filter(({ option, year }) => {
       const matchesSemester = key === "all"
@@ -474,16 +641,14 @@ const addSemesterFilter = () => {
       const matchesYear = selectedYear === "all" || (year && year.key === selectedYear);
       return matchesSemester && matchesYear;
     });
-    filtered.forEach(({ option }) => courseSelect.appendChild(option.cloneNode(true)));
-
-    if (selectedValue && [...courseSelect.options].some(option => option.value === selectedValue)) {
-      courseSelect.value = selectedValue;
-    } else {
-      courseSelect.selectedIndex = 0;
-    }
+    const visibleOptions = filtered.map(({ option }) => option);
+    // VTOP keeps showing this course until another registration is requested.
+    if (courseOptions.includes(selection) && !visibleOptions.includes(selection)) visibleOptions.unshift(selection);
+    if (defaultOption) visibleOptions.unshift(defaultOption);
+    courseSelect.replaceChildren(...visibleOptions);
+    courseSelect.selectedIndex = visibleOptions.indexOf(selection || defaultOption);
 
     setActiveBtn(key);
-    lastSelectedCourse = courseSelect.value;
     lastActiveYear = selectedYear;
     yearSelect.value = selectedYear;
     const yearOptions = optionInfo.filter(({ year }) => selectedYear === "all" || (year && year.key === selectedYear));
@@ -503,34 +668,35 @@ const addSemesterFilter = () => {
   if (legend) legend.insertAdjacentElement("afterend", filterBar);
   else fieldset.insertBefore(filterBar, fieldset.firstChild);
 
-  // Newer academic year first, so older Fall/Winter courses are hidden until selected.
-  filterCourses(lastActiveFilter, lastActiveYear === "latest" ? latestYear : lastActiveYear, false);
+  if (startFresh) courseSelect.selectedIndex = defaultOption?.index ?? -1;
+  filterCourses(lastActiveFilter, lastActiveYear, false);
+  hideClearedCoursePanels(courseSelect);
+  updateMaterialSelectionControls();
 
   courseSelect.addEventListener("change", () => {
-    userInteracted = true;
-    lastSelectedCourse = courseSelect.value;
-    saveCourseFilter();
-  });
+    hideClearedCoursePanels(courseSelect);
+    if (isRegisteredCourseOption(courseSelect.selectedOptions[0]) && courseSelect.form && courseSelect.getAttribute("onchange")?.includes("getCourseDetail(")) {
+      loadingCourseForms.add(courseSelect.form);
+      const materials = getCourseMaterialsFieldset(courseSelect.form);
+      if (materials) materials.inert = true;
+    }
+    getMaterialCheckboxes().forEach(checkbox => { checkbox.checked = false; });
+    updateMaterialSelectionControls();
+    setBulkDownloadStatus(document.getElementById("vit-course-material-status"), "");
+  }, { capture: true });
 
   if (chrome.storage?.local) {
     const storageKey = getCourseFilterStorageKey();
     chrome.storage.local.get([storageKey, COURSE_FILTER_STORAGE_KEY], result => {
-      if (!courseSelect.isConnected || userInteracted) return;
+      if (!courseSelect.isConnected || filterChanged) return;
       const stored = result?.[storageKey] || result?.[COURSE_FILTER_STORAGE_KEY];
-      if (!stored) {
-        saveCourseFilter();
-        return;
-      }
+      if (!stored) return;
       const storedSemester = ["all", "fall", "winter"].includes(stored.semester) ? stored.semester : "all";
-      const storedYear = stored.year === "all" || years.some(year => year.key === stored.year) ? stored.year : latestYear;
-      lastSelectedCourse = typeof stored.course === "string" ? stored.course : "";
-      const previousValue = courseSelect.value;
-      filterCourses(storedSemester, storedYear);
-      if (courseSelect.value && courseSelect.value !== previousValue) {
-        courseSelect.dispatchEvent(new Event("change", { bubbles: true }));
-      }
+      filterCourses(storedSemester, stored.year, false);
+      if (!result?.[storageKey] || Object.hasOwn(stored, "course")) saveCourseFilter();
     });
   }
+  return true;
 };
 
 // Keep the Course Materials table useful for large course folders. VTOP creates
@@ -583,9 +749,7 @@ chrome.runtime.onMessage.addListener((request) => {
               .innerText.replace("(STUDENT)", "")
               .trim() || "";
         } else reg_no = document.getElementsByClassName("navbar-text text-light small fw-bold")[0].innerText.replace("(STUDENT)", "").trim() || "";
-        if (!document.getElementsByName("download_all_u").length) {
-          modify_page();
-        }
+        modify_page();
       }, 500);
     } catch (error) { }
   }
@@ -597,16 +761,21 @@ chrome.runtime.onMessage.addListener((request) => {
 // (i.e. after the user selects a course and VTOP loads the Detail fieldset via AJAX).
 (() => {
   let previousAccordion = null;
-  VTopDOM.watch("#courseId, #courseAccordion, .dataTables_length, .dt-length, select[name$='_length']", () => {
+  let previousCourseView = null;
+  VTopDOM.watch("#courseId, #courseAccordion, .dataTables_length, .dt-length, select[name$='_length'], .btn-link, button.download-btn[data-fileid]", () => {
     applyCourseMaterialsPageLength();
     const courseSelect = document.getElementById("courseId");
+    if (courseSelect || document.getElementById("CoursePageLectureDetail")) modify_page();
     let filterExists = document.getElementById("vit-ext-semester-filter");
     if (filterExists && filterExists._vitCourseSelect !== courseSelect) {
       filterExists.remove();
       filterExists = null;
     }
-    if (courseSelect && !filterExists) {
-      addSemesterFilter();
+    if (!courseSelect) {
+      previousCourseView = null;
+    } else if (!filterExists) {
+      const courseView = courseSelect.form?.id || "";
+      if (addSemesterFilter(courseSelect, previousCourseView !== courseView)) previousCourseView = courseView;
     }
 
     // Each time #courseAccordion freshly appears, re-apply the persisted hidden state
@@ -636,6 +805,81 @@ chrome.runtime.onMessage.addListener((request) => {
 // body (→ 0 KB). Instead we intercept the click, fetch the file with the
 // correct POST params + credentials, create a blob URL, and trigger a named
 // download entirely inside the content script.
+const getFacultyMaterialName = (btn) => {
+  const downloadTd = btn.closest("td");
+  const uploadedByTd = downloadTd?.previousElementSibling;
+  const materialTd = uploadedByTd?.previousElementSibling;
+  const rawName = materialTd?.querySelector("span")?.textContent?.trim() || "";
+  return (rawName || "Material").replace(/[/:*?"<>|\\]/g, "_");
+};
+
+const fetchCourseMaterial = async (btn) => {
+  const fileId = btn.dataset.fileid;
+  const materialName = getFacultyMaterialName(btn);
+  const authorizedID = document.querySelector('input[name="authorizedID"]')?.value || "";
+  const csrf = document.querySelector('input[name="_csrf"]')?.value || "";
+  const form = document.getElementById("courseMaterialstudentfileDown");
+  const endpoint = new URL(
+    form?.getAttribute("action") || "/vtop/downloadCourseMaterialFacultyPdf",
+    window.location.href,
+  ).href;
+
+  const body = new URLSearchParams({ fileId, authorizedID, _csrf: csrf });
+  const resp = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: body.toString(),
+    credentials: "include",
+  });
+  if (!resp.ok) throw new Error("HTTP " + resp.status);
+
+  const blob = await resp.blob();
+  if (blob.size < 50) throw new Error("Empty response (size=" + blob.size + ")");
+
+  const mime = blob.type.toLowerCase();
+  let ext = "";
+  if (mime.includes("pdf")) ext = ".pdf";
+  else if (mime.includes("presentationml") || mime.includes("powerpoint")) ext = ".pptx";
+  else if (mime.includes("wordprocessingml") || mime.includes("msword")) ext = ".docx";
+  else if (mime.includes("spreadsheetml") || mime.includes("ms-excel")) ext = ".xlsx";
+  else if (mime.includes("zip")) ext = ".zip";
+  else {
+    const cd = resp.headers.get("content-disposition") || "";
+    const cdMatch = cd.match(/filename[^;=\n]*=\s*["']?([^;"'\n]+)["']?/i);
+    if (cdMatch) {
+      const fn = cdMatch[1].trim();
+      const di = fn.lastIndexOf(".");
+      if (di > 0 && fn.length - di <= 7) ext = fn.substring(di);
+    }
+  }
+
+  const objUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = objUrl;
+  anchor.download = materialName + ext;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  setTimeout(() => URL.revokeObjectURL(objUrl), 30000);
+};
+
+const downloadCourseMaterial = async (btn) => {
+  try {
+    await fetchCourseMaterial(btn);
+    return true;
+  } catch (err) {
+    if (!btn.isConnected) return false;
+    console.warn("[VTop+] fetch download failed, falling back to VTOP handler:", err);
+    const materialName = getFacultyMaterialName(btn);
+    if (materialName && materialName !== "Material") {
+      chrome.runtime.sendMessage({ message: "set-download-name", name: materialName });
+    }
+    btn._vitBypass = true;
+    btn.click();
+    return true;
+  }
+};
+
 (() => {
   if (document._vitDownloadCaptureAdded) return;
   document._vitDownloadCaptureAdded = true;
@@ -649,72 +893,6 @@ chrome.runtime.onMessage.addListener((request) => {
     e.stopImmediatePropagation();
     e.preventDefault();
 
-    const fileId = btn.dataset.fileid;
-
-    // Navigate from the Download <td> backwards to get the Material Detail <td>.
-    // Can't use cells[2] because Course Detail uses rowspan — some rows have fewer <td>s.
-    const downloadTd = btn.closest("td");
-    const uploadedByTd = downloadTd?.previousElementSibling;
-    const materialTd = uploadedByTd?.previousElementSibling;
-    // First <span> in the Material Detail cell contains the material title
-    const rawName = materialTd?.querySelector("span")?.textContent?.trim() || "";
-    const materialName = (rawName || "Material").replace(/[/:*?"<>|\\]/g, "_");
-
-    const authorizedID = document.querySelector('input[name="authorizedID"]')?.value || "";
-    const csrf = document.querySelector('input[name="_csrf"]')?.value || "";
-    const x = new Date().toUTCString();
-
-    const isVtopcc = window.location.href.includes("vtopcc");
-    const base = isVtopcc ? "https://vtopcc.vit.ac.in" : "https://vtop.vit.ac.in";
-    const endpoint = `${base}/vtop/content/downloadCourseMaterialFacultyPdf`;
-
-    try {
-      const body = new URLSearchParams({ fileId, authorizedID, _csrf: csrf, x });
-      const resp = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: body.toString(),
-        credentials: "include",
-      });
-      if (!resp.ok) throw new Error("HTTP " + resp.status);
-
-      const blob = await resp.blob();
-      if (blob.size < 50) throw new Error("Empty response (size=" + blob.size + ")");
-
-      // Derive extension from MIME type or Content-Disposition
-      const mime = blob.type.toLowerCase();
-      let ext = "";
-      if (mime.includes("pdf")) ext = ".pdf";
-      else if (mime.includes("presentationml") || mime.includes("powerpoint")) ext = ".pptx";
-      else if (mime.includes("wordprocessingml") || mime.includes("msword")) ext = ".docx";
-      else if (mime.includes("spreadsheetml") || mime.includes("ms-excel")) ext = ".xlsx";
-      else if (mime.includes("zip")) ext = ".zip";
-      else {
-        const cd = resp.headers.get("content-disposition") || "";
-        const cdMatch = cd.match(/filename[^;=\n]*=\s*["']?([^;"'\n]+)["']?/i);
-        if (cdMatch) {
-          const fn = cdMatch[1].trim();
-          const di = fn.lastIndexOf(".");
-          if (di > 0 && fn.length - di <= 7) ext = fn.substring(di);
-        }
-      }
-
-      const objUrl = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = objUrl;
-      a.download = materialName + ext;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(objUrl), 30000);
-    } catch (err) {
-      console.warn("[VTop+] fetch download failed, falling back to VTOP handler:", err);
-      // Tell background.js the material name so it can rename on onDeterminingFilename
-      if (materialName && materialName !== "Material") {
-        chrome.runtime.sendMessage({ message: "set-download-name", name: materialName });
-      }
-      btn._vitBypass = true;
-      btn.click(); // re-dispatch; our handler skips due to _vitBypass
-    }
+    await downloadCourseMaterial(btn);
   }, true); // capture phase
 })();

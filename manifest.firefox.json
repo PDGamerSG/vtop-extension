@@ -3,7 +3,7 @@
 	"name": "VTop+",
 	"short_name": "VTop+",
 	"description": "An open source browser extension giving superpowers to VTOP.",
-	"version": "1.3.4",
+	"version": "1.3.5",
 	"author": "Pallab Das",
 	"browser_specific_settings": {
 		"gecko": {
@@ -30,7 +30,7 @@
 		"*://vtopcc.vit.ac.in/vtop/*"
 	],
 	"background": {
-		"scripts": ["service_worker/background.js"]
+		"scripts": ["js/course_download.js", "service_worker/background.js"]
 	},
 	"content_scripts": [
 		{
@@ -42,6 +42,7 @@
 				"js/darkreader.js",
 				"js/theme.js",
 				"js/navigation.js",
+				"js/course_download.js",
 				"js/page_observer.js",
 				"js/academic_summary.js",
 				"js/attendance.js",
@@ -57,16 +58,6 @@
 				"js/dashboard.js",
 				"js/exam_sort.js",
 				"js/exam_schedule.js"
-			]
-		}
-	],
-	"web_accessible_resources": [
-		{
-			"matches": [
-				"*://*.vit.ac.in/*"
-			],
-			"resources": [
-				"js/captcha/weights.json"
 			]
 		}
 	],

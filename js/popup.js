@@ -17,12 +17,13 @@
     toggle.setAttribute("aria-label", hidden ? "Show CGPA" : "Hide CGPA");
     toggle.setAttribute("aria-pressed", String(hidden));
   };
-  const acceptSummary = data => {
+  const acceptSummary = (data, { error = "", stale = false } = {}) => {
     summary = data;
     scope = `vtopAcademicSummary:${data.host}:${data.studentId}`;
     render();
     const date = new Date(data.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-    status.textContent = `Student Grade History · Synced ${date}`;
+    const source = stale || error ? "Saved Grade History" : "Student Grade History";
+    status.textContent = `${source} · Synced ${date}${error ? ` · ${error}` : ""}`;
   };
 
   const syncSummary = async (force = false) => {
@@ -35,7 +36,7 @@
       tabs.sort((a, b) => Number(b.active) - Number(a.active) || (b.lastAccessed || 0) - (a.lastAccessed || 0));
       if (tabs.length) {
         const response = await chrome.tabs.sendMessage(tabs[0].id, { message: "get-academic-summary", refresh: force });
-        if (response?.summary) acceptSummary(response.summary);
+        if (response?.summary) acceptSummary(response.summary, response);
         else { summary = null; render(); status.textContent = response?.error || "Open Student Grade History to sync your CGPA."; }
       } else {
         const saved = await chrome.storage.local.get("vtopLastAcademicScope");

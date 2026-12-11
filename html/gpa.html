@@ -24,15 +24,16 @@
           <option value="credits">Semester GPAs + credits</option>
           <option value="summary">Current CGPA + total credits · manual</option>
         </select>
-        <p id="mode-help" class="muted field-help">Quick estimate: each semester has equal weight. Use credits if semester credit loads differ.</p>
-        <div id="semester-inputs">
+        <p id="mode-help" class="muted field-help">Your official CGPA and credit totals load automatically from Grade History.</p>
+        <div id="semester-inputs" hidden>
           <div id="semester-rows"></div>
           <button class="text-button" id="add-semester" type="button">+ Add semester</button>
         </div>
-        <div id="summary-inputs" hidden>
+        <div id="summary-inputs" data-automatic="true">
           <div class="field-grid">
-            <label class="field-label" for="current-cgpa">Current CGPA<input id="current-cgpa" type="number" min="0" max="10" step="0.01" inputmode="decimal" placeholder="e.g. 8.50"></label>
-            <label class="field-label" for="completed-credits">Credits registered so far<input id="completed-credits" type="number" min="0.01" max="1000" step="0.5" inputmode="decimal" placeholder="e.g. 80"></label>
+            <label class="field-label" for="current-cgpa">Current CGPA<input id="current-cgpa" type="number" min="0" max="10" step="0.01" inputmode="decimal" readonly></label>
+            <label class="field-label" for="completed-credits">Credits registered<input id="completed-credits" type="number" min="0.01" max="1000" step="0.5" inputmode="decimal" readonly></label>
+            <label class="field-label" id="earned-credits-field" for="earned-credits">Credits earned<input id="earned-credits" type="number" readonly></label>
           </div>
         </div>
         <div class="grade-import">
@@ -45,7 +46,7 @@
         <h2>2. Where you want to be</h2>
         <div class="field-grid">
           <label class="field-label" for="target-cgpa">Target overall CGPA<input id="target-cgpa" type="number" min="0" max="10" step="0.01" inputmode="decimal" placeholder="e.g. 9.00"></label>
-          <label class="field-label" id="next-credits-field" for="next-credits" hidden>Next semester credits<input id="next-credits" type="number" min="0.01" max="1000" step="0.5" inputmode="decimal" placeholder="e.g. 24"></label>
+          <label class="field-label" id="next-credits-field" for="next-credits">Next semester credits<input id="next-credits" type="number" min="0.01" max="1000" step="0.5" inputmode="decimal" placeholder="e.g. 24"></label>
         </div>
         <p class="muted field-help">Your target is the overall CGPA at the end of next semester.</p>
         <button class="primary-button" type="submit">Calculate required GPA</button>

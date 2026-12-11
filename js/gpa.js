@@ -1,27 +1,33 @@
 (() => {
   "use strict";
   const KEY = "vtopGPAPlanner";
+  const extension = globalThis.browser ?? chrome;
   const $ = id => document.getElementById(id);
-  let state = { mode: "vtop", semesters: [{ gpa: "", credits: "" }], currentCGPA: "", completedCredits: "", target: "9", nextCredits: "" };
+  let state = { mode: "vtop", semesters: [{ gpa: "", credits: "" }], manualCGPA: "", manualCredits: "", target: "9", nextCredits: "" };
   let official = null;
+  let officialStatus = "Connecting to VTOP Grade History…";
   let saveTimer = null;
   let importing = false;
+  let initialized = false;
+  const modeSelect = $("calculation-mode");
   const isSummary = () => state.mode === "summary" || state.mode === "vtop";
 
   const read = () => {
-    state.mode = $("calculation-mode").value;
     state.semesters = [...document.querySelectorAll(".semester-row")].map(row => ({
       gpa: row.querySelector("[data-gpa]").value,
       credits: row.querySelector("[data-credits]").value,
     }));
-    state.currentCGPA = $("current-cgpa").value;
-    state.completedCredits = $("completed-credits").value;
+    if (state.mode === "summary") {
+      state.manualCGPA = $("current-cgpa").value;
+      state.manualCredits = $("completed-credits").value;
+    }
     state.target = $("target-cgpa").value;
     state.nextCredits = $("next-credits").value;
   };
   const saveNow = () => {
     clearTimeout(saveTimer);
-    chrome.storage.local.set({ [KEY]: state }).catch(console.warn);
+    if (!initialized) return;
+    extension.storage.local.set({ [KEY]: state }).catch(console.warn);
   };
   const persist = () => {
     clearTimeout(saveTimer);
@@ -52,18 +58,32 @@
     });
     updateMode();
   };
+  const renderOfficialStatus = () => {
+    const totals = official && state.mode !== "vtop"
+      ? ` · ${official.cgpa.toFixed(2)} CGPA · ${official.creditsRegistered} credits registered`
+      : "";
+    const earned = totals && Number.isFinite(official.creditsEarned) ? ` · ${official.creditsEarned} credits earned` : "";
+    $("official-status").textContent = officialStatus + totals + earned;
+  };
   const updateMode = () => {
     const summary = isSummary();
+    const automatic = state.mode === "vtop";
     $("semester-inputs").hidden = summary;
     $("summary-inputs").hidden = !summary;
+    $("summary-inputs").dataset.automatic = String(automatic);
     $("next-credits-field").hidden = state.mode === "equal";
-    $("current-cgpa").readOnly = state.mode === "vtop";
-    $("completed-credits").readOnly = state.mode === "vtop";
-    $("use-official").hidden = !official || state.mode === "vtop";
+    $("current-cgpa").readOnly = automatic;
+    $("completed-credits").readOnly = automatic;
+    $("current-cgpa").value = automatic ? (official?.cgpa.toFixed(2) ?? "") : state.manualCGPA;
+    $("completed-credits").value = automatic ? (official?.creditsRegistered ?? "") : state.manualCredits;
+    $("earned-credits-field").hidden = !automatic;
+    $("earned-credits").value = official?.creditsEarned ?? "";
+    $("use-official").hidden = !official || automatic;
+    renderOfficialStatus();
     document.querySelectorAll(".semester-credits").forEach(field => { field.hidden = state.mode !== "credits"; });
     $("mode-help").textContent = state.mode === "equal"
       ? "Quick estimate: each semester has equal weight. Use credits if semester credit loads differ."
-      : state.mode === "vtop" ? "Your official CGPA and registered credits are imported automatically from Grade History."
+      : automatic ? "Your official CGPA and credit totals load automatically from Grade History."
         : summary ? "Enter your current CGPA and registered credits, or switch to automatic import."
         : "Enter the GPA-counting credits for each semester. Non-graded courses do not count.";
   };
@@ -71,9 +91,10 @@
     const error = $("calculation-error");
     error.hidden = true;
     try {
-      const semesters = isSummary()
-        ? [{ gpa: state.currentCGPA, credits: state.completedCredits }]
-        : state.semesters.map(semester => ({ gpa: semester.gpa, credits: state.mode === "equal" ? 1 : semester.credits }));
+      let semesters;
+      if (state.mode === "vtop") semesters = [{ gpa: official?.cgpa, credits: official?.creditsRegistered }];
+      else if (state.mode === "summary") semesters = [{ gpa: state.manualCGPA, credits: state.manualCredits }];
+      else semesters = state.semesters.map(semester => ({ gpa: semester.gpa, credits: state.mode === "equal" ? 1 : semester.credits }));
       const plan = VTopGPA.calculatePlan({ semesters, target: state.target, nextCredits: state.mode === "equal" ? 1 : state.nextCredits });
       $("plan-result").dataset.status = plan.status;
       $("result-details").hidden = false;
@@ -109,62 +130,76 @@
     calculate(false);
     [...document.querySelectorAll("[data-gpa]")].at(-1).focus();
   });
-  $("gpa-form").addEventListener("input", () => { read(); persist(); calculate(false); });
-  $("calculation-mode").addEventListener("change", () => {
+  $("gpa-form").addEventListener("input", event => {
+    if (event.target !== modeSelect) { read(); persist(); calculate(false); }
+  });
+  const changeMode = mode => {
     read();
-    if (state.mode === "vtop") applyOfficial();
+    modeSelect.value = state.mode = mode;
     updateMode(); persist(); calculate(false);
-  });
-  $("gpa-form").addEventListener("submit", event => { event.preventDefault(); read(); persist(); calculate(true); });
-  const applyOfficial = () => {
-    if (!official || state.mode !== "vtop") return;
-    $("current-cgpa").value = official.cgpa;
-    $("completed-credits").value = official.creditsRegistered;
-    read(); persist(); calculate(false);
   };
-  $("use-official").addEventListener("click", () => {
-    $("calculation-mode").value = state.mode = "vtop";
-    applyOfficial(); updateMode();
-  });
+  modeSelect.addEventListener("change", () => changeMode(modeSelect.value));
+  $("gpa-form").addEventListener("submit", event => { event.preventDefault(); read(); persist(); calculate(true); });
+  $("use-official").addEventListener("click", () => changeMode("vtop"));
 
-  const findVtopTab = async () => {
-    const valid = tab => /^https?:\/\/(vtop|vtopcc)\.vit\.ac\.in\/vtop(?:\/|$)/.test(tab?.url || "");
-    const sourceId = Number(new URLSearchParams(location.search).get("tab"));
-    if (Number.isInteger(sourceId) && sourceId > 0) {
-      try { const source = await chrome.tabs.get(sourceId); if (valid(source)) return source; }
-      catch { /* The originating VTOP tab may have been closed. */ }
+  const sourceId = Number(new URLSearchParams(location.search).get("tab"));
+  const linkedToVtop = Number.isInteger(sourceId) && sourceId > 0;
+  const isVtopTab = tab => /^https?:\/\/(vtop|vtopcc)\.vit\.ac\.in\/vtop(?:[/?#]|$)/.test(tab?.url || "");
+  const tabOrder = (a, b) => Number(Boolean(b.active)) - Number(Boolean(a.active)) || (b.lastAccessed || 0) - (a.lastAccessed || 0);
+
+  const findVtopTabs = async () => {
+    if (linkedToVtop) {
+      const source = await extension.tabs.get(sourceId).catch(() => null);
+      return isVtopTab(source) ? [source] : [];
     }
-    const nearby = (await chrome.tabs.query({ currentWindow: true })).filter(valid);
-    const tabs = nearby.length ? nearby : (await chrome.tabs.query({})).filter(valid);
-    return tabs.sort((a, b) => Number(b.active) - Number(a.active) || (b.lastAccessed || 0) - (a.lastAccessed || 0))[0];
+    const [nearby, all] = await Promise.all([extension.tabs.query({ currentWindow: true }), extension.tabs.query({})]);
+    const tabs = [...nearby.sort(tabOrder), ...all.sort(tabOrder)].filter(isVtopTab);
+    return tabs.filter((tab, index) => tabs.findIndex(candidate => candidate.id === tab.id) === index);
+  };
+
+  const requestGrades = async (force) => {
+    let response = { error: linkedToVtop
+      ? "Open the calculator again from your signed-in VTOP tab."
+      : "Open a signed-in VTOP tab to refresh." };
+    for (const tab of await findVtopTabs()) {
+      try {
+        const result = await extension.tabs.sendMessage(tab.id, { message: "get-academic-summary", refresh: force, maxAge: 15 * 60 * 1000 });
+        if (result?.summary || result?.signedIn === true) return result;
+        if (result?.error) response = result;
+      } catch {
+        if (response.signedIn !== false) response = { error: "Could not connect to VTOP. Reload your signed-in VTOP tab, then refresh." };
+      }
+    }
+
+    if (!linkedToVtop && response.signedIn !== false) {
+      const { vtopLastAcademicScope: scope } = await extension.storage.local.get("vtopLastAcademicScope");
+      if (scope) return { ...response, summary: (await extension.storage.local.get(scope))[scope], stale: true };
+    }
+    return response;
   };
 
   const importGrades = async (force = false) => {
     if (importing) return;
     importing = true;
     $("refresh-grades").disabled = true;
-    $("official-status").textContent = "Importing from VTOP Grade History…";
+    officialStatus = "Importing from VTOP Grade History…";
+    renderOfficialStatus();
     try {
-      const tab = await findVtopTab();
-      let response;
-      if (tab) {
-        response = await chrome.tabs.sendMessage(tab.id, { message: "get-academic-summary", refresh: force, maxAge: 15 * 60 * 1000 });
-      } else {
-        const scope = (await chrome.storage.local.get("vtopLastAcademicScope")).vtopLastAcademicScope;
-        response = { summary: scope ? (await chrome.storage.local.get(scope))[scope] : null, stale: true,
-          error: "Open a signed-in VTOP tab to refresh." };
-      }
-      official = response?.summary || null;
+      const response = await requestGrades(force);
+      const summary = response.summary;
+      official = Number.isFinite(summary?.cgpa) && Number.isFinite(summary.creditsRegistered) ? summary : null;
       if (official) {
-        applyOfficial(); updateMode();
         const source = response.stale ? "Saved Grade History" : "Imported from Grade History";
-        $("official-status").textContent = `${source} · ${official.studentId} · ${official.cgpa.toFixed(2)} CGPA · ${official.creditsRegistered} credits · ${new Date(official.updatedAt).toLocaleString()}${response.error ? `. ${response.error}` : ""}`;
+        officialStatus = `${source} · ${official.studentId} · ${new Date(official.updatedAt).toLocaleString()}${response.error ? `. ${response.error}` : ""}`;
       } else {
-        $("official-status").textContent = response?.error || "Open Student Grade History in VTOP, then refresh. Manual modes are also available.";
+        officialStatus = response.error || "Open Student Grade History in VTOP, then refresh.";
       }
     } catch {
-      $("official-status").textContent = "Could not connect to VTOP. Reload your signed-in VTOP tab, then refresh, or choose a manual mode.";
+      official = null;
+      officialStatus = "Could not connect to VTOP. Reload your signed-in VTOP tab, then refresh.";
     } finally {
+      updateMode();
+      calculate(false);
       importing = false;
       $("refresh-grades").disabled = false;
     }
@@ -172,24 +207,25 @@
   $("refresh-grades").addEventListener("click", () => importGrades(true));
 
   (async () => {
-    const prefs = await chrome.storage.sync.get("vtopDarkMode");
+    const prefs = await extension.storage.sync.get("vtopDarkMode");
     document.documentElement.dataset.theme = prefs.vtopDarkMode ? "dark" : "light";
-    const saved = await chrome.storage.local.get(KEY);
+    const saved = await extension.storage.local.get(KEY);
     const stored = saved[KEY];
     if (stored && ["vtop", "equal", "credits", "summary"].includes(stored.mode) && Array.isArray(stored.semesters) && stored.semesters.length) {
-      state = { ...state, ...stored };
+      const { currentCGPA, completedCredits, ...draft } = stored;
+      if (stored.mode !== "vtop") {
+        state.manualCGPA = currentCGPA ?? "";
+        state.manualCredits = completedCredits ?? "";
+      }
+      state = { ...state, ...draft };
       if (state.mode === "equal" && state.semesters.every(semester => String(semester.gpa).trim() === "")) state.mode = "vtop";
     }
-    // Automatic values always come from the selected VTOP account's cache or
-    // fresh response; a planner draft must not supply another account's grades.
-    if (state.mode === "vtop") { state.currentCGPA = ""; state.completedCredits = ""; }
-    $("calculation-mode").value = state.mode;
-    $("current-cgpa").value = state.currentCGPA;
-    $("completed-credits").value = state.completedCredits;
+    modeSelect.value = state.mode;
     $("target-cgpa").value = state.target;
     $("next-credits").value = state.nextCredits;
     renderRows();
     calculate(false);
+    initialized = true;
     await importGrades();
   })();
 })();
