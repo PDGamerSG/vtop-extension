@@ -4,6 +4,15 @@ All notable changes to VTop+ are documented here.
 
 ---
 
+## [1.3.2] - 2026-11-15
+
+### Fixed
+- Restore VTOP's blue navigation and credit values, teal controls, amber event labels, and red headings, dates, and status indicators in dark mode.
+- Replace the monochrome surfaces with a consistent navy palette and distinct blue card headers while retaining the layout, focus, and mobile fixes.
+- Preserve the native light-mode colors when dark mode is disabled.
+
+---
+
 ## [1.3.1] - 2026-11-15
 
 ### Fixed

@@ -1,4 +1,5 @@
-// One dark palette for both campuses. Supplying CSS through DarkReader's fixes
+// Keep VTOP's blue, teal, amber and red accents readable on dark surfaces.
+// Supplying CSS through DarkReader's fixes
 // keeps it out of the color-conversion pass and at the end of the cascade.
 globalThis.VTopTheme = (() => {
   "use strict";
@@ -6,17 +7,21 @@ globalThis.VTopTheme = (() => {
   const css = `
     html[data-vtop-dark=true] {
       color-scheme: dark;
-      --vtop-page: #101113;
-      --vtop-surface: #18191c;
-      --vtop-raised: #222327;
-      --vtop-hover: #292b30;
-      --vtop-border: #34363c;
-      --vtop-text: #e4e4e7;
-      --vtop-heading: #f4f4f5;
-      --vtop-muted: #a1a1aa;
-      --vtop-accent: #a5bfff;
-      --vtop-accent-bg: #232d44;
-      --vtop-danger: #ffb0ba;
+      --vtop-page: #111827;
+      --vtop-surface: #1b2535;
+      --vtop-raised: #25344b;
+      --vtop-hover: #2b405b;
+      --vtop-border: #3c4c64;
+      --vtop-text: #e2e8f0;
+      --vtop-heading: #f1f5f9;
+      --vtop-muted: #acbad0;
+      --vtop-accent: #93c5fd;
+      --vtop-accent-bg: #233f64;
+      --vtop-teal: #6ee7da;
+      --vtop-teal-bg: #16454b;
+      --vtop-amber: #f6cc7b;
+      --vtop-danger: #fda4af;
+      --vtop-danger-bg: #4b2737;
       --bs-body-bg: var(--vtop-page);
       --bs-body-color: var(--vtop-text);
       --bs-border-color: var(--vtop-border);
@@ -32,14 +37,15 @@ globalThis.VTopTheme = (() => {
       color: var(--vtop-text);
     }
     html[data-vtop-dark=true] :is(nav.navbar, .navbar, .footercolor) {
-      background: var(--vtop-surface) !important;
+      background: #192d49 !important;
       color: var(--vtop-text) !important;
       border-color: var(--vtop-border) !important;
       box-shadow: none !important;
     }
-    html[data-vtop-dark=true] :is(.navbar-text, .VTopHeaderStyle, .navbar-brand) {
+    html[data-vtop-dark=true] :is(.navbar-text, .navbar-brand) {
       color: var(--vtop-heading) !important;
     }
+    html[data-vtop-dark=true] .VTopHeaderStyle { color: var(--vtop-accent) !important; }
     html[data-vtop-dark=true] .navbar-toggler {
       color: var(--vtop-text) !important;
       border-color: var(--vtop-border) !important;
@@ -49,7 +55,7 @@ globalThis.VTopTheme = (() => {
     }
     html[data-vtop-dark=true] :is(#vtop-navbar, #vtop-navbar-cc) :is(.vtop-nav-btn, #vtop-more-pins-btn) {
       background: transparent !important;
-      color: var(--vtop-text) !important;
+      color: var(--vtop-accent) !important;
       border: 1px solid transparent !important;
       border-radius: 6px;
       box-shadow: none !important;
@@ -64,7 +70,7 @@ globalThis.VTopTheme = (() => {
     }
     html[data-vtop-dark=true] :is(#top-hmenu-bar .hmenuItem, #top-hmenu-bar > div > .navbar-brand) {
       background: transparent !important;
-      color: var(--vtop-muted) !important;
+      color: var(--vtop-accent) !important;
       border: 0 !important;
       border-bottom: 2px solid transparent !important;
       border-radius: 4px 4px 0 0;
@@ -76,9 +82,9 @@ globalThis.VTopTheme = (() => {
       color: var(--vtop-heading) !important;
     }
     html[data-vtop-dark=true] #top-hmenu-bar .hmenuItem[aria-expanded=true] {
-      background: var(--vtop-accent-bg) !important;
-      color: var(--vtop-accent) !important;
-      border-bottom-color: var(--vtop-accent) !important;
+      background: var(--vtop-teal-bg) !important;
+      color: var(--vtop-teal) !important;
+      border-bottom-color: var(--vtop-teal) !important;
     }
     html[data-vtop-dark=true] :is(.hmenuitem, .hmenubox, .dropdown-menu, .offcanvas, .modal-content) {
       background: var(--vtop-surface) !important;
@@ -97,12 +103,13 @@ globalThis.VTopTheme = (() => {
     }
     html[data-vtop-dark=true] .hmenuitem .list-group-item {
       background: transparent !important;
-      color: var(--vtop-text) !important;
+      color: var(--vtop-accent) !important;
       border-color: var(--vtop-border) !important;
       font-size: 14px !important;
     }
     html[data-vtop-dark=true] .hmenuitem .list-group-item :is(span, i) { color: inherit !important; }
-    html[data-vtop-dark=true] .hmenuitem .list-group-item i { opacity: .7; }
+    html[data-vtop-dark=true] .hmenuitem .list-group-item i { opacity: .85; }
+    html[data-vtop-dark=true] .hmenuitem .card-title i { color: var(--vtop-danger) !important; }
     html[data-vtop-dark=true] .hmenuitem a.list-group-item {
       border-radius: 4px;
       padding: 8px 12px;
@@ -110,11 +117,11 @@ globalThis.VTopTheme = (() => {
     }
     html[data-vtop-dark=true] .hmenuitem a.list-group-item .fw-bold { font-weight: 500 !important; }
     html[data-vtop-dark=true] .hmenuitem a.list-group-item:hover {
-      background: var(--vtop-hover) !important;
-      color: var(--vtop-heading) !important;
+      background: var(--vtop-accent-bg) !important;
+      color: var(--vtop-teal) !important;
     }
     html[data-vtop-dark=true] .hmenuitem .card-title {
-      color: var(--vtop-muted) !important;
+      color: var(--vtop-teal) !important;
       font-size: 12px !important;
       font-weight: 600 !important;
       letter-spacing: .03em;
@@ -135,6 +142,9 @@ globalThis.VTopTheme = (() => {
     html[data-vtop-dark=true] ${dashboard} :is(.card, .card-header) {
       background: var(--vtop-surface) !important;
       border-color: var(--vtop-border) !important;
+    }
+    html[data-vtop-dark=true] ${dashboard} .card-header {
+      background: #21334b !important;
     }
     html[data-vtop-dark=true] ${dashboard} :is(.border-bottom, .border-top) {
       border-color: var(--vtop-border) !important;
@@ -187,13 +197,13 @@ globalThis.VTopTheme = (() => {
       color: var(--vtop-text) !important;
       border-color: var(--vtop-border) !important;
     }
-    html[data-vtop-dark=true] ${dashboard} :is(.card-title, .card-header, .card-header .fontcolor3, h5) {
-      color: var(--vtop-heading) !important;
-    }
-    html[data-vtop-dark=true] ${dashboard} :is(.fontcolor1, .fontcolor3, .fontcolor5, .primaryColor1, .subtitle) {
-      color: var(--vtop-text) !important;
-    }
-    html[data-vtop-dark=true] ${dashboard} :is(.subtitle, .text-secondary, .text-muted) {
+    html[data-vtop-dark=true] ${dashboard} :is(.card-header, h5),
+    html[data-vtop-dark=true] ${dashboard} .card-header .fontcolor3,
+    html[data-vtop-dark=true] ${dashboard} .fontcolor3 { color: var(--vtop-danger) !important; }
+    html[data-vtop-dark=true] ${dashboard} :is(.fontcolor1, .primaryColor1) { color: var(--vtop-accent) !important; }
+    html[data-vtop-dark=true] ${dashboard} .fontcolor5 { color: var(--vtop-amber) !important; }
+    html[data-vtop-dark=true] ${dashboard} .subtitle { color: var(--vtop-teal) !important; }
+    html[data-vtop-dark=true] ${dashboard} :is(.text-secondary, .text-muted) {
       color: var(--vtop-muted) !important;
     }
     html[data-vtop-dark=true] ${dashboard} :is(.list-group-item, .list-group) {
@@ -201,38 +211,48 @@ globalThis.VTopTheme = (() => {
       border-color: var(--vtop-border) !important;
     }
     html[data-vtop-dark=true] ${dashboard} :is(.list-group-item, .card-body) { color: var(--vtop-text) !important; }
-    html[data-vtop-dark=true] ${dashboard} :is(.card-header button, .card-header .badge, .card-header [class*=bg-]) {
-      background: var(--vtop-raised) !important;
-      color: var(--vtop-text) !important;
-      border-color: var(--vtop-border) !important;
+    html[data-vtop-dark=true] ${dashboard} .card-header button {
+      background: var(--vtop-teal-bg) !important;
+      color: var(--vtop-teal) !important;
+      border-color: #2b7075 !important;
     }
     html[data-vtop-dark=true] ${dashboard} .card-header button:hover { background: var(--vtop-hover) !important; }
     html[data-vtop-dark=true] ${dashboard} .card-header .badge {
-      border: 1px solid var(--vtop-border);
+      background: var(--vtop-danger-bg) !important;
+      color: var(--vtop-danger) !important;
+      border: 1px solid #794357;
       font-variant-numeric: tabular-nums;
     }
     html[data-vtop-dark=true] ${dashboard} .list-group-item a { color: var(--vtop-text) !important; }
-    html[data-vtop-dark=true] ${dashboard} .list-group-item a:hover { color: var(--vtop-accent) !important; }
-    html[data-vtop-dark=true] ${dashboard} .list-group-item i { color: var(--vtop-muted) !important; }
+    html[data-vtop-dark=true] ${dashboard} .list-group-item a:hover { color: var(--vtop-teal) !important; }
+    html[data-vtop-dark=true] ${dashboard} .list-group-item i { color: var(--vtop-amber) !important; }
     html[data-vtop-dark=true] ${dashboard} #edu-status .list-group-item { align-items: center !important; padding: 6px 0 !important; }
     html[data-vtop-dark=true] ${dashboard} #edu-status [class*=bg-] {
-      background: transparent !important;
-      color: var(--vtop-heading) !important;
+      background: var(--vtop-accent-bg) !important;
+      color: var(--vtop-accent) !important;
+      border-radius: 4px;
       font-variant-numeric: tabular-nums;
+    }
+    html[data-vtop-dark=true] ${dashboard} #edu-status .bg-danger {
+      background: var(--vtop-danger-bg) !important;
+      color: var(--vtop-danger) !important;
     }
     html[data-vtop-dark=true] ${dashboard} #events-info-content .card {
       background: transparent !important;
       border: 0 !important;
       box-shadow: none !important;
     }
-    html[data-vtop-dark=true] ${dashboard} #events-info-content .h5 { color: var(--vtop-heading) !important; }
+    html[data-vtop-dark=true] ${dashboard} #events-info-content .h5 { color: var(--vtop-danger) !important; }
     html[data-vtop-dark=true] ${dashboard} #events-info-content .card-body.text-secondary { color: var(--vtop-muted) !important; }
-    html[data-vtop-dark=true] ${dashboard} #course-data .card-header [class*=bg-] { color: var(--vtop-muted) !important; }
-    html[data-vtop-dark=true] ${dashboard} #course-data td.text-primary { color: var(--vtop-muted) !important; }
+    html[data-vtop-dark=true] ${dashboard} #course-data .card-header [class*=bg-] {
+      background: transparent !important;
+      color: var(--vtop-amber) !important;
+    }
+    html[data-vtop-dark=true] ${dashboard} #course-data td.text-primary { color: var(--vtop-accent) !important; }
     html[data-vtop-dark=true] ${dashboard} .text-danger { color: var(--vtop-danger) !important; }
     html[data-vtop-dark=true] ${dashboard} .table th { color: var(--vtop-muted) !important; }
     html[data-vtop-dark=true] #vit-ext-class-messages :is(.vtop-message-empty, .vtop-message-meta) { color: var(--vtop-muted) !important; }
-    html[data-vtop-dark=true] #vit-ext-class-messages .vtop-message-course { color: var(--vtop-heading) !important; }
+    html[data-vtop-dark=true] #vit-ext-class-messages .vtop-message-course { color: var(--vtop-accent) !important; }
     html[data-vtop-dark=true] #vit-ext-class-messages .vtop-message-text { color: var(--vtop-text) !important; }
     html[data-vtop-dark=true] #vit-ext-class-messages .vtop-message { border-color: var(--vtop-border) !important; }
     html[data-vtop-dark=true] #vtop-more-pins-menu {
@@ -259,8 +279,8 @@ globalThis.VTopTheme = (() => {
         brightness: 100,
         contrast: 100,
         sepia: 0,
-        darkSchemeBackgroundColor: "#101113",
-        darkSchemeTextColor: "#e4e4e7",
+        darkSchemeBackgroundColor: "#111827",
+        darkSchemeTextColor: "#e2e8f0",
       }, { css });
     } else {
       DarkReader.disable();
