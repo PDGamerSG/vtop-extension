@@ -4,6 +4,17 @@ All notable changes to VTop+ are documented here.
 
 ---
 
+## [1.3.1] - 2026-11-15
+
+### Fixed
+- Shared neutral dark palette for navigation, mega menus, dashboard cards, event dates, CGPA values, and course/timetable controls, with consistent hover and keyboard-focus states.
+- DarkReader applies the palette once without tinting or reconverting the dark overrides; light mode removes the overrides immediately.
+- Dashboard layout rules stay within the dashboard instead of changing cards and menus on other pages.
+- Class Messages uses a compact empty state and avoids importing page-level scripts and styles into the dashboard.
+- Mobile navigation icon remains visible in dark mode; the dashboard course heading wraps and the table scrolls within its card.
+
+---
+
 ## [1.3.0] - 2026-11-15
 
 ### Added

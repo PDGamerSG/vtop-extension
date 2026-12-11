@@ -391,10 +391,6 @@ const addSemesterFilter = () => {
       #vit-ext-semester-filter select { vertical-align: middle; }
       #vit-ext-semester-filter select option { background: #fff; color: #334155; }
       #vit-ext-semester-filter :focus-visible { outline: 2px solid #3b82f6 !important; outline-offset: 3px; }
-      html[data-vtop-dark=true] #vit-ext-semester-filter button[aria-pressed=true] { background: #1d4ed8 !important; color: #fff !important; }
-      html[data-vtop-dark=true] #vit-ext-semester-filter button[aria-pressed=false] { color: #d5deec !important; border-color: #525966 !important; }
-      html[data-vtop-dark=true] #vit-ext-semester-filter select,
-      html[data-vtop-dark=true] #vit-ext-semester-filter select option { background: #1c2026 !important; color: #d5deec !important; border-color: #525966 !important; }
       @media (max-width: 600px) {
         #vit-ext-semester-filter { padding: 8px 0 !important; }
         #vit-ext-semester-filter .vit-course-filter-actions { margin-left: 0 !important; }

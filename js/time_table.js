@@ -300,7 +300,6 @@
 			html[data-vtop-dark=true] #vit-ext-timetable { --tt-bg: #161a20; --tt-surface: #1c222b; --tt-text: #e5edf7; --tt-muted: #b1bfd1; --tt-border: #394454; --tt-theory: #182e43; --tt-lab: #3b242b; --tt-soft: #1c342b; }
 			html[data-vtop-dark=true] #vit-ext-timetable .tt-table th { background: var(--tt-surface) !important; color: var(--tt-muted) !important; border-color: var(--tt-border) !important; }
 			html[data-vtop-dark=true] #vit-ext-timetable .tt-table td { color: var(--tt-text) !important; border-color: var(--tt-border) !important; }
-			html[data-vtop-dark=true] #vit-ext-timetable button[aria-pressed=true] { background: #1d4ed8 !important; color: #fff !important; }
 		`;
 		container.appendChild(style);
 		const toolbar = document.createElement("div"); toolbar.className = "tt-toolbar";

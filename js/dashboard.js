@@ -22,71 +22,50 @@
 
         // Note: persistent observer keeps running — deduplication is handled by the marker
 
-        // ── Global Aesthetic Upgrades ──
+        // Scope layout rules to the dashboard marker, which VTOP removes when
+        // navigating away. Dark colors come from the shared theme palette.
+        const scope = "#b5-pagewrapper:has(#vit-ext-dashboard-done)";
         const vitExtStyle = document.getElementById("vit-ext-dashboard-styles") || document.createElement("style");
         vitExtStyle.id = "vit-ext-dashboard-styles";
         vitExtStyle.textContent = `
-            .card {
-                border: 1px solid #dee2e6 !important;
+            ${scope} .card {
+                border: 1px solid var(--vtop-border, #dee2e6) !important;
                 border-radius: 8px !important;
-                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05) !important;
+                box-shadow: none !important;
                 margin-bottom: 20px !important;
                 overflow: hidden !important;
-                background: #fff !important;
+                background: var(--vtop-surface, #fff) !important;
             }
-            .card-header {
-                background: #f8fafc !important;
-                border-bottom: 1px solid #f1f5f9 !important;
+            ${scope} .card-header {
+                background: var(--vtop-surface, #f8fafc) !important;
+                border-bottom: 1px solid var(--vtop-border, #f1f5f9) !important;
                 padding: 12px 16px !important;
             }
-            .primaryBorderTop {
-                border-top: none !important;
-            }
-            /* Reduce top gap between navbar and content */
-            .content-wrapper, section.content, #page-wrapper {
-                padding-top: 0px !important;
+            ${scope} .primaryBorderTop { border-top: none !important; }
+            ${scope} > .row {
                 margin-top: 0 !important;
-            }
-            .breadcrumb, .nav-breadcrumb {
-                margin-bottom: 2px !important;
-                padding-top: 0px !important;
-                padding-bottom: 0px !important;
-            }
-            .container-fluid {
-                padding-top: 0 !important;
-            }
-            /* Tighten the gap between quick-links bar and cards */
-            .row:first-child, .content > .row:first-child {
-                margin-top: 0 !important;
-            }
-            section.content > .container-fluid > .row {
-                margin-top: 0 !important;
-            }
-            /* Reduce padding on dashboard main row container */
-            #b5-pagewrapper > .row {
-                padding-top: 4px !important;
-                padding-left: 16px !important;
-                padding-right: 16px !important;
+                padding: 4px 16px 16px !important;
             }
             @media (min-width: 992px) {
-                #b5-pagewrapper > .row {
-                    padding-left: 24px !important;
-                    padding-right: 24px !important;
+                ${scope} > .row { padding-left: 24px !important; padding-right: 24px !important; }
+            }
+            @media (max-width: 767px) {
+                ${scope} #course-data .card-header > span {
+                    white-space: normal !important;
+                    width: auto !important;
+                    text-align: left !important;
                 }
             }
-            #b5-pagewrapper {
-                margin-bottom: 0 !important;
-            }
-            /* Clean up semester text (WINSEM...) */
-            .bg-warning, [style*="background-color: yellow"], [style*="background: yellow"] {
-                background-color: transparent !important;
+            ${scope} #course-data .card-header .bg-warning {
                 background: transparent !important;
                 box-shadow: none !important;
                 border: none !important;
             }
-            .text-black, [style*="color: black"] {
-                color: inherit !important;
-            }
+            #vit-ext-class-messages .vtop-message-empty { padding: 12px; color: #6c757d; text-align: center; font-size: 13px; }
+            #vit-ext-class-messages .vtop-message { border-bottom: 1px solid #f1f5f9; padding: 10px 8px; }
+            #vit-ext-class-messages .vtop-message-course { font-weight: 700; color: #0f172a; font-size: 14px; }
+            #vit-ext-class-messages .vtop-message-text { color: #334155; font-size: 13px; line-height: 1.5; margin-top: 3px; }
+            #vit-ext-class-messages .vtop-message-meta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 4px; font-size: 12px; color: #64748b; }
         `;
         if (!vitExtStyle.parentElement) document.head.appendChild(vitExtStyle);
 
@@ -96,7 +75,7 @@
             const courseBody = courseCard.querySelector(".card-body");
             if (courseBody) {
                 courseBody.classList.remove("overflow-scroll");
-                courseBody.style.overflow = "visible";
+                courseBody.style.overflow = "auto";
                 courseBody.style.maxHeight = "none";
                 courseBody.style.height = "auto";
             }
@@ -195,7 +174,7 @@
             msgBody = document.createElement("div");
             msgBody.className = "card-body";
             msgBody.id = "vit-ext-class-messages";
-            msgBody.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;padding:20px;color:#6c757d;"><span>Loading messages...</span></div>';
+            msgBody.innerHTML = noMsgHtml("Loading messages...");
             msgCard.appendChild(msgHeader);
             msgCard.appendChild(msgBody);
 
@@ -376,10 +355,19 @@
                 }
             }
 
-            // Strategy 2: Fallback — try parsing the raw HTML for any recognizable structure
+            // VTOP's empty response is a full page with its own colored headings
+            // and asset links. Render the state inside this card instead.
+            if (messages.length === 0 && /no messages sent by faculty|no class messages/i.test(doc.body.textContent)) {
+                container.innerHTML = noMsgHtml("No class messages at this time.");
+                return;
+            }
+
+            // Preserve unfamiliar message markup without importing page-level
+            // scripts and styles into the dashboard.
             if (messages.length === 0) {
-                // Just inject the raw HTML from VTOP, cleaned up
-                container.innerHTML = html;
+                const content = doc.querySelector(".box-body") || doc.body;
+                content.querySelectorAll("script, style, link, meta").forEach(node => node.remove());
+                container.replaceChildren(...content.childNodes);
                 container.style.maxHeight = "400px";
                 container.style.overflowY = "auto";
                 return;
@@ -393,10 +381,7 @@
             for (let i = 0; i < messages.length; i++) {
                 const msg = messages[i];
                 const item = document.createElement("div");
-                Object.assign(item.style, {
-                    borderBottom: "1px solid #f1f5f9",
-                    padding: "10px 8px",
-                });
+                item.className = "vtop-message";
 
                 // Course + message header
                 const headerDiv = document.createElement("div");
@@ -406,22 +391,13 @@
 
                 if (msg.course) {
                     const courseSpan = document.createElement("span");
-                    Object.assign(courseSpan.style, {
-                        fontWeight: "700",
-                        color: "#0f172a",
-                        fontSize: "14px",
-                    });
+                    courseSpan.className = "vtop-message-course";
                     courseSpan.textContent = msg.course;
                     headerDiv.appendChild(courseSpan);
                 }
 
                 const msgDiv = document.createElement("div");
-                Object.assign(msgDiv.style, {
-                    color: "#334155",
-                    fontSize: "13px",
-                    lineHeight: "1.5",
-                    marginTop: "3px",
-                });
+                msgDiv.className = "vtop-message-text";
                 msgDiv.textContent = msg.message;
                 item.appendChild(headerDiv);
                 item.appendChild(msgDiv);
@@ -429,13 +405,7 @@
                 // Details row (faculty, date)
                 if (msg.faculty || msg.datePosted) {
                     const detailDiv = document.createElement("div");
-                    Object.assign(detailDiv.style, {
-                        display: "flex",
-                        gap: "12px",
-                        marginTop: "4px",
-                        fontSize: "12px",
-                        color: "#64748b",
-                    });
+                    detailDiv.className = "vtop-message-meta";
                     if (msg.faculty) {
                         const f = document.createElement("span");
                         f.textContent = msg.faculty;
@@ -460,6 +430,8 @@
             if (messages.length === 0) {
                 container.innerHTML = noMsgHtml("No class messages at this time.");
             }
+        } catch (_) {
+            container.innerHTML = noMsgHtml("Unable to load messages.");
         } finally {
             isFetchingMessages = false;
         }
@@ -477,7 +449,7 @@
     };
 
     const noMsgHtml = (text) =>
-        `<div style="padding:12px;color:#6c757d;text-align:center;font-size:13px;">${text}</div>`;
+        `<div class="vtop-message-empty" role="status">${text}</div>`;
 
     // ── Re-apply logic: remove old marker so customizeDashboard can re-run ──
     const resetAndApply = () => {

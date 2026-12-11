@@ -7,61 +7,13 @@
 let isDarkModeActive = false;
 
 const applyDarkMode = () => {
-	isDarkModeActive = true;
-  document.documentElement.dataset.vtopDark = "true";
-	DarkReader.enable({
-		brightness: 100,
-		contrast: 90,
-		sepia: 10
-	});
-	// Apply VTOP-specific overrides after DarkReader processes the page
-	setTimeout(() => {
-		let el = document.getElementById("vit-ext-dark-override");
-		if (!el) {
-			el = document.createElement("style");
-			el.id = "vit-ext-dark-override";
-			document.head.appendChild(el);
-		}
-		el.textContent = `
-			/* 100xdevs-style neutral dark — no blue tint */
-			body, html { background: #0d0d0d !important; color: #e8e8e8 !important; }
-			nav.navbar { background: #111111 !important; border-bottom: 1px solid rgba(255,255,255,0.06) !important; box-shadow: none !important; }
-			.VTopHeaderStyle, .navbar-text, .navbar-text * { color: #e8e8e8 !important; }
-			.card { background: #161616 !important; border-color: rgba(255,255,255,0.08) !important; box-shadow: none !important; }
-			.card-header { background: #1c1c1c !important; border-color: rgba(255,255,255,0.06) !important; }
-			.card-header .fw-bold, .card-header span.fs-6, .card-header h5 { color: #999 !important; }
-			.card-body { color: #d0d0d0 !important; }
-			thead th { background: #1c1c1c !important; color: #777 !important; border-color: rgba(255,255,255,0.05) !important; }
-			tbody tr { border-color: rgba(255,255,255,0.04) !important; }
-			tbody tr:nth-child(even) { background-color: #141414 !important; }
-			tbody tr:nth-child(odd) { background-color: #111111 !important; }
-			tbody td { color: #ccc !important; border-color: rgba(255,255,255,0.04) !important; }
-			.form-control, select, .form-select, input[type="text"], input[type="password"], textarea {
-				background: #1c1c1c !important; color: #e8e8e8 !important; border-color: rgba(255,255,255,0.12) !important; box-shadow: none !important;
-			}
-			.btn-primary { background: transparent !important; border: 1px solid rgba(255,255,255,0.2) !important; color: #e8e8e8 !important; box-shadow: none !important; }
-			.btn-primary:hover { background: rgba(255,255,255,0.06) !important; }
-			.btn { box-shadow: none !important; }
-			.alert { background: #161616 !important; border-color: rgba(255,255,255,0.08) !important; color: #c8c8c8 !important; }
-			a:not(.vtop-nav-btn):not(.btn) { color: #7eb3d0 !important; }
-			.panel, .panel-body, .tab-content, .tab-pane { background: #111111 !important; }
-			#outer-wrap, #inner-wrap, .container, .container-fluid { background: #0d0d0d !important; }
-			.table { color: #ccc !important; border-color: rgba(255,255,255,0.05) !important; }
-			#vit-ext-timetable table { background: #161616 !important; border-color: rgba(255,255,255,0.06) !important; }
-			#vit-ext-timetable th { background: #1c1c1c !important; color: #777 !important; border-color: rgba(255,255,255,0.05) !important; }
-			#vit-ext-timetable td:first-child { background: #1c1c1c !important; color: #777 !important; }
-			#vit-ext-timetable .tt-title { color: #e8e8e8 !important; }
-			.footercolor, .fixed-bottom.footercolor { background-color: #111111 !important; background-image: none !important; color: #e8e8e8 !important; border-top: 1px solid rgba(255,255,255,0.08) !important; }
-		`;
-	}, 150);
+  isDarkModeActive = true;
+  VTopTheme.setDark(true);
 };
 
 const removeDarkMode = () => {
-	isDarkModeActive = false;
-  document.documentElement.dataset.vtopDark = "false";
-	DarkReader.disable();
-	const el = document.getElementById("vit-ext-dark-override");
-	if (el) el.remove();
+  isDarkModeActive = false;
+  VTopTheme.setDark(false);
 };
 
 const toggleDarkMode = () => {
