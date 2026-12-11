@@ -4,6 +4,13 @@ All notable changes to VTop+ are documented here.
 
 ---
 
+## [1.3.3] - 2026-11-15
+
+### Fixed
+- Restore black and charcoal backgrounds for the page, navigation, cards, headers, menus, inputs, and selected controls while keeping the blue, teal, amber, and red text and icons.
+
+---
+
 ## [1.3.2] - 2026-11-15
 
 ### Fixed

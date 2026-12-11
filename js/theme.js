@@ -1,4 +1,4 @@
-// Keep VTOP's blue, teal, amber and red accents readable on dark surfaces.
+// Keep VTOP's blue, teal, amber and red accents readable on black/charcoal surfaces.
 // Supplying CSS through DarkReader's fixes
 // keeps it out of the color-conversion pass and at the end of the cascade.
 globalThis.VTopTheme = (() => {
@@ -7,21 +7,21 @@ globalThis.VTopTheme = (() => {
   const css = `
     html[data-vtop-dark=true] {
       color-scheme: dark;
-      --vtop-page: #111827;
-      --vtop-surface: #1b2535;
-      --vtop-raised: #25344b;
-      --vtop-hover: #2b405b;
-      --vtop-border: #3c4c64;
+      --vtop-page: #101113;
+      --vtop-surface: #18191c;
+      --vtop-raised: #222327;
+      --vtop-hover: #292b30;
+      --vtop-border: #34363c;
       --vtop-text: #e2e8f0;
       --vtop-heading: #f1f5f9;
       --vtop-muted: #acbad0;
       --vtop-accent: #93c5fd;
-      --vtop-accent-bg: #233f64;
+      --vtop-accent-bg: var(--vtop-raised);
       --vtop-teal: #6ee7da;
-      --vtop-teal-bg: #16454b;
+      --vtop-teal-bg: var(--vtop-raised);
       --vtop-amber: #f6cc7b;
       --vtop-danger: #fda4af;
-      --vtop-danger-bg: #4b2737;
+      --vtop-danger-bg: var(--vtop-raised);
       --bs-body-bg: var(--vtop-page);
       --bs-body-color: var(--vtop-text);
       --bs-border-color: var(--vtop-border);
@@ -37,7 +37,7 @@ globalThis.VTopTheme = (() => {
       color: var(--vtop-text);
     }
     html[data-vtop-dark=true] :is(nav.navbar, .navbar, .footercolor) {
-      background: #192d49 !important;
+      background: var(--vtop-surface) !important;
       color: var(--vtop-text) !important;
       border-color: var(--vtop-border) !important;
       box-shadow: none !important;
@@ -144,7 +144,7 @@ globalThis.VTopTheme = (() => {
       border-color: var(--vtop-border) !important;
     }
     html[data-vtop-dark=true] ${dashboard} .card-header {
-      background: #21334b !important;
+      background: var(--vtop-surface) !important;
     }
     html[data-vtop-dark=true] ${dashboard} :is(.border-bottom, .border-top) {
       border-color: var(--vtop-border) !important;
@@ -279,7 +279,7 @@ globalThis.VTopTheme = (() => {
         brightness: 100,
         contrast: 100,
         sepia: 0,
-        darkSchemeBackgroundColor: "#111827",
+        darkSchemeBackgroundColor: "#101113",
         darkSchemeTextColor: "#e2e8f0",
       }, { css });
     } else {
