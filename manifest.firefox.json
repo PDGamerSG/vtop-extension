@@ -3,7 +3,7 @@
 	"name": "VTop+",
 	"short_name": "VTop+",
 	"description": "An open source browser extension giving superpowers to VTOP.",
-	"version": "1.1",
+	"version": "1.2.0",
 	"author": "Pallab Das",
 	"browser_specific_settings": {
 		"gecko": {
@@ -40,6 +40,8 @@
 			],
 			"js": [
 				"js/darkreader.js",
+				"js/navigation.js",
+				"js/academic_summary.js",
 				"js/attendance.js",
 				"js/marks_page.js",
 				"js/course_page.js",

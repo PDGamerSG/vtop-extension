@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GPA Calculator · VTop+</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="calculator-page">
+  <main class="calculator-shell">
+    <header class="calculator-header">
+      <a class="brand" href="https://vtop.vit.ac.in/vtop/content" target="_blank" rel="noopener noreferrer">VTop+</a>
+      <span class="muted">Saved on this device</span>
+    </header>
+    <h1>Make a plan for your CGPA.</h1>
+    <p class="calculator-intro muted">Add your completed semester GPAs and set a target. See what you need next semester.</p>
+    <form id="gpa-form" novalidate>
+      <section class="calculator-section">
+        <h2>1. Where you are now</h2>
+        <label class="field-label" for="calculation-mode">Calculate using</label>
+        <select id="calculation-mode">
+          <option value="equal">Semester GPAs · equal weight</option>
+          <option value="credits">Semester GPAs + credits</option>
+          <option value="summary">Current CGPA + total credits</option>
+        </select>
+        <p id="mode-help" class="muted field-help">Quick estimate: each semester has equal weight. Use credits if semester credit loads differ.</p>
+        <div id="semester-inputs">
+          <div id="semester-rows"></div>
+          <button class="text-button" id="add-semester" type="button">+ Add semester</button>
+        </div>
+        <div id="summary-inputs" hidden>
+          <div class="field-grid">
+            <label class="field-label" for="current-cgpa">Current CGPA<input id="current-cgpa" type="number" min="0" max="10" step="0.01" inputmode="decimal" placeholder="e.g. 8.50"></label>
+            <label class="field-label" for="completed-credits">Credits registered so far<input id="completed-credits" type="number" min="0.01" max="1000" step="0.5" inputmode="decimal" placeholder="e.g. 80"></label>
+          </div>
+          <button class="secondary-button" id="use-official" type="button" disabled>Use my VTOP CGPA</button>
+          <p id="official-status" class="muted field-help">Sync Student Grade History in the extension to import your official CGPA.</p>
+        </div>
+      </section>
+      <section class="calculator-section">
+        <h2>2. Where you want to be</h2>
+        <div class="field-grid">
+          <label class="field-label" for="target-cgpa">Target overall CGPA<input id="target-cgpa" type="number" min="0" max="10" step="0.01" inputmode="decimal" placeholder="e.g. 9.00"></label>
+          <label class="field-label" id="next-credits-field" for="next-credits" hidden>Next semester credits<input id="next-credits" type="number" min="0.01" max="1000" step="0.5" inputmode="decimal" placeholder="e.g. 24"></label>
+        </div>
+        <p class="muted field-help">Your target is the overall CGPA at the end of next semester.</p>
+        <button class="primary-button" type="submit">Calculate required GPA</button>
+        <p id="calculation-error" class="error-text" role="alert" hidden></p>
+      </section>
+    </form>
+    <section class="plan-result" id="plan-result" aria-live="polite" aria-atomic="true">
+      <p class="result-label" id="result-label">YOUR NEXT SEMESTER</p>
+      <div class="result-value" id="required-gpa">—</div>
+      <p id="result-message">Enter your GPAs to see your plan.</p>
+      <div class="result-details" id="result-details" hidden>
+        <p>Current overall <strong id="current-result"></strong></p>
+        <p>With a 10 next semester <strong id="maximum-result"></strong></p>
+      </div>
+    </section>
+    <p class="calculator-note muted">Enter each semester’s GPA (SGPA), rather than the cumulative CGPA after each semester. Credit calculations assume all entered credits count toward CGPA; retakes and grade replacements may change VTOP’s final result.</p>
+  </main>
+  <script src="../js/gpa_model.js"></script>
+  <script src="../js/gpa.js"></script>
+</body>
+</html>

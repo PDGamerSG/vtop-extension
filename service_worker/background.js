@@ -7,6 +7,9 @@ let data = {};
 let pendingDownloadName = null;
 
 chrome.runtime.onMessage.addListener((request) => {
+  if (request.message === "open-gpa-calculator") {
+    chrome.tabs.create({ url: chrome.runtime.getURL("html/gpa.html") });
+  }
   if (request.message === "table_name" || request.message === "fac_upload_name") {
     // File naming preference (unused in current flow but kept for future use)
   }

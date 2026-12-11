@@ -8,6 +8,7 @@ let isDarkModeActive = false;
 
 const applyDarkMode = () => {
 	isDarkModeActive = true;
+  document.documentElement.dataset.vtopDark = "true";
 	DarkReader.enable({
 		brightness: 100,
 		contrast: 90,
@@ -50,13 +51,14 @@ const applyDarkMode = () => {
 			#vit-ext-timetable th { background: #1c1c1c !important; color: #777 !important; border-color: rgba(255,255,255,0.05) !important; }
 			#vit-ext-timetable td:first-child { background: #1c1c1c !important; color: #777 !important; }
 			#vit-ext-timetable .tt-title { color: #e8e8e8 !important; }
-			.footercolor { background: #111111 !important; color: #e8e8e8 !important; }
+			.footercolor, .fixed-bottom.footercolor { background-color: #111111 !important; background-image: none !important; color: #e8e8e8 !important; border-top: 1px solid rgba(255,255,255,0.08) !important; }
 		`;
 	}, 150);
 };
 
 const removeDarkMode = () => {
 	isDarkModeActive = false;
+  document.documentElement.dataset.vtopDark = "false";
 	DarkReader.disable();
 	const el = document.getElementById("vit-ext-dark-override");
 	if (el) el.remove();
@@ -87,7 +89,7 @@ const updateDarkToggleIcon = (isDark) => {
 
 // Apply dark mode immediately on load if preference is set
 chrome.storage.sync.get(["vtopDarkMode"], (result) => {
-	if (result.vtopDarkMode) {
+	if (result.vtopDarkMode && window.location.hostname !== "vtopcc.vit.ac.in") {
 		applyDarkMode();
 	}
 });
@@ -186,102 +188,14 @@ const buildNavbar = (items_list) => {
 	span.id = "vtop-navbar";
 	span.style.cssText = "display:flex;align-items:center;gap:4px;padding:0 8px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;flex-shrink:1;min-width:0;";
 
-	// Helper — create a navigation button with original styles
-	const makeBtn = (label, dataUrl) => {
-		if (!dataUrl) return "";
-		return `<button class="btn btn-primary border-primary shadow-none vtop-nav-btn" type="button" style="background:rgba(13,110,253,0);border-style:none;white-space:nowrap;height:32px;display:flex;align-items:center;" data-vtop-url="${dataUrl}">${label}</button>`;
-	};
-
-	span.innerHTML =
-		makeBtn("Marks View", marksUrl) +
-		makeBtn("Attendance", attendanceUrl) +
-		makeBtn("Course Page", coursePageUrl) +
-		makeBtn("DA Upload", daUploadUrl) +
-		makeBtn(timeTableUrl ? "Time Table" : "Calendar", timeTableUrl || calendarUrl) +
-		makeBtn("Exam Schedule", examScheduleUrl);
-
-	// Build a custom "More Pins" dropdown from #quickLinks items.
-	// We do NOT move Bootstrap's dropdown element — overflow-x:auto on the navbar
-	// clips dropdown menus and Popper can't escape it. Instead we create our own
-	// floating menu appended directly to <body> using position:fixed.
-	const quickLinksContainer = document.getElementById("quickLinks");
-	const pinItems = quickLinksContainer
-		? Array.from(quickLinksContainer.querySelectorAll("a[data-url]"))
-		: [];
-
-	if (pinItems.length > 0) {
-		// Button
-		const morePinsBtn = document.createElement("button");
-		morePinsBtn.type = "button";
-		morePinsBtn.id = "vtop-more-pins-btn";
-		morePinsBtn.style.cssText = "background:rgba(13,110,253,0);border-style:none;white-space:nowrap;height:32px;display:flex;align-items:center;gap:4px;color:#e8e8e8;cursor:pointer;padding:0 8px;font-size:inherit;";
-		morePinsBtn.innerHTML = 'More Pins <svg width="10" height="10" viewBox="0 0 10 6" fill="none" style="margin-top:1px;"><path d="M1 1l4 4 4-4" stroke="#e8e8e8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-
-		// Floating menu (appended to body so it escapes any overflow container)
-		const morePinsMenu = document.createElement("div");
-		morePinsMenu.id = "vtop-more-pins-menu";
-		morePinsMenu.style.cssText = "position:fixed;background:#fff;border:1px solid #dee2e6;border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,0.15);z-index:999999;min-width:200px;display:none;overflow:hidden;";
-
-		// Navigate helper (shared by all items)
-		const navigateToPin = (qlUrl, labelText) => {
-			const allSidebar = Array.from(document.getElementsByTagName("a")).filter(
-				(a) => a.dataset.url && !a.closest("#vtop-navbar") && !a.closest("#quickLinks")
-			);
-			let target = allSidebar.find((a) => a.dataset.url === qlUrl);
-			if (!target) {
-				const seg = qlUrl.split("/").pop().toLowerCase();
-				target = allSidebar.find((a) => a.dataset.url.toLowerCase().includes(seg));
-			}
-			if (!target && labelText) {
-				const lbl = labelText.trim().toLowerCase();
-				target = allSidebar.find((a) => a.textContent.trim().toLowerCase().includes(lbl));
-			}
-			if (target) {
-				target.removeAttribute("onclick");
-				if (target.href && target.href.startsWith("javascript:")) target.removeAttribute("href");
-				target.dispatchEvent(new MouseEvent("click", { view: window, bubbles: true, cancelable: true, buttons: 1 }));
-			}
-		};
-
-		pinItems.forEach((item) => {
-			const label = (item.querySelector("span")?.textContent || item.textContent).trim();
-			const qlUrl = item.dataset.url;
-
-			const menuItem = document.createElement("div");
-			menuItem.textContent = label;
-			menuItem.style.cssText = "padding:9px 16px;cursor:pointer;font-size:13px;color:#212529;white-space:nowrap;";
-			menuItem.addEventListener("mouseenter", () => { menuItem.style.backgroundColor = "#f1f5f9"; });
-			menuItem.addEventListener("mouseleave", () => { menuItem.style.backgroundColor = ""; });
-			menuItem.addEventListener("click", (e) => {
-				e.preventDefault();
-				e.stopPropagation();
-				morePinsMenu.style.display = "none";
-				if (qlUrl) navigateToPin(qlUrl, label);
-			});
-			morePinsMenu.appendChild(menuItem);
-		});
-
-		document.body.appendChild(morePinsMenu);
-
-		// Toggle open/close
-		morePinsBtn.addEventListener("click", (e) => {
-			e.stopPropagation();
-			const isOpen = morePinsMenu.style.display !== "none";
-			if (isOpen) {
-				morePinsMenu.style.display = "none";
-			} else {
-				const rect = morePinsBtn.getBoundingClientRect();
-				morePinsMenu.style.top = (rect.bottom + 4) + "px";
-				morePinsMenu.style.left = rect.left + "px";
-				morePinsMenu.style.display = "block";
-			}
-		});
-
-		// Close when clicking anywhere else
-		document.addEventListener("click", () => { morePinsMenu.style.display = "none"; });
-
-		span.appendChild(morePinsBtn);
-	}
+	VTopNavigation.installPins(span, [
+		{ label: "Marks View", url: marksUrl },
+		{ label: "Attendance", url: attendanceUrl },
+		{ label: "Course Page", url: coursePageUrl },
+		{ label: "DA Upload", url: daUploadUrl },
+		{ label: timeTableUrl ? "Time Table" : "Calendar", url: timeTableUrl || calendarUrl },
+		{ label: "Exam Schedule", url: examScheduleUrl },
+	]);
 
 	const favouriteBtn = document.getElementById("favouriteBtn");
 	if (favouriteBtn) {
@@ -389,36 +303,6 @@ const buildNavbar = (items_list) => {
 		document.head.appendChild(mobileStyle);
 	}
 
-	span.querySelectorAll(".vtop-nav-btn").forEach((btn) => {
-		btn.addEventListener("click", () => {
-			const url = btn.getAttribute("data-vtop-url");
-			if (!url) return; // Ignore buttons without URLs (e.g. Dark Mode/Logout handled separately)
-
-			const target = Array.from(document.getElementsByTagName("a")).find(
-				(a) => a.dataset.url === url && !a.closest("#vtop-navbar")
-			);
-
-			if (target) {
-				// Strip inline handlers to avoid CSP violations
-				target.removeAttribute("onclick");
-				if (target.href && target.href.startsWith("javascript:")) {
-					target.removeAttribute("href");
-				}
-				target.dispatchEvent(new MouseEvent("click", {
-					view: window,
-					bubbles: true,
-					cancelable: true,
-					buttons: 1
-				}));
-			}
-
-			// Disable buttons momentarily to prevent rapid clicks breaking VTOP AJAX
-			span.querySelectorAll(".vtop-nav-btn").forEach((b) => (b.disabled = true));
-			setTimeout(() => {
-				span.querySelectorAll(".vtop-nav-btn").forEach((b) => (b.disabled = false));
-			}, 1000); // 1s timeout ensures VTOP finishes loading the view
-		});
-	});
 
 	// Attach dark mode toggle
 	const darkBtn = document.getElementById("vtop-dark-toggle");
@@ -472,7 +356,7 @@ chrome.runtime.onMessage.addListener((request) => {
 			) {
 				document.getElementsByClassName("btn-group dropend")[0].remove();
 			}
-			if (document.querySelectorAll(".vtop-nav-btn").length === 0) {
+			if (!document.getElementById("vtop-navbar")) {
 				nav_bar_change();
 			}
 		} catch (error) { }
@@ -488,7 +372,7 @@ if (
 }
 
 // Initial load — set up navbar
-if (document.querySelectorAll(".vtop-nav-btn").length === 0) {
+if (!document.getElementById("vtop-navbar")) {
 	if (document.readyState === "complete") {
 		// document_idle may fire after window.load on Firefox — run immediately
 		nav_bar_change();

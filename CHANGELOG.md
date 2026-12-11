@@ -4,7 +4,27 @@ All notable changes to VTop+ are documented here.
 
 ---
 
-## [Unreleased]
+## [1.2.0] - 2026-11-15
+
+### Added
+- Extension popup displays the official CGPA and credit totals from the final Student Grade History summary, with refresh and hide controls.
+- GPA target calculator with equal-semester, credit-weighted, and current-CGPA modes, local autosave, official CGPA import, and unreachable-target feedback.
+- Searchable pin selection for available VTOP pages; saved pins appear in the navigation bar on both campus variants.
+- Academic-year selection before the Fall/Winter filters; year, semester, and selected course persist across navigation and reloads.
+
+### Fixed
+- Marks warnings keep their red background and readable text in both themes; repeated enhancement no longer adds duplicate totals.
+- Course materials default to 50 entries, while honoring subsequent page-size choices.
+- Campus-specific dark-mode initialization avoids two scripts overwriting each other's theme styles.
+- Popup CGPA sync prefers VTOP in the current browser window.
+
+### Merged
+- Preserved the other working folder's assignment due-date, upload-status, preview, column-layout, and saved sorting improvements.
+- Preserved its dark footer fix and extended its year-filter and materials-pagination changes.
+
+---
+
+## Previous changes
 
 ### Added
 - **Exam Schedule Beautifier** — new `js/exam_schedule.js` renders the exam schedule as a clean, filterable table instead of the raw VTOP table

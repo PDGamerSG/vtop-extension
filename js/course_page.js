@@ -183,7 +183,29 @@ const modify_page = () => {
 };
 
 // ── Semester Filter for Course Dropdown ──
-let lastActiveFilter = "all"; // Persists across re-creations
+let lastActiveFilter = "all";
+let lastActiveYear = "latest";
+let lastSelectedCourse = "";
+const COURSE_FILTER_STORAGE_KEY = "vitCourseFilter";
+const getCourseFilterStorageKey = () => {
+  const student = document.querySelector('input[name="authorizedID"]')?.value || "student";
+  return `${COURSE_FILTER_STORAGE_KEY}:${location.hostname}:${student}`;
+};
+
+const getAcademicYear = (text) => {
+  const match = String(text || "").match(/\b(?:Fall|Winter|Summer|Intersession)\s+Semester\s+(20\d{2})(?:\s*[-–]\s*(\d{2,4}))?/i);
+  if (!match) return null;
+  const start = Number(match[1]);
+  const end = match[2] ? match[2].slice(-2) : String(start + 1).slice(-2);
+  return { key: `${start}-${end}`, start, label: `${start}-${end}` };
+};
+
+const saveCourseFilter = () => {
+  if (!chrome.storage?.local) return;
+  chrome.storage.local.set({
+    [getCourseFilterStorageKey()]: { semester: lastActiveFilter, year: lastActiveYear, course: lastSelectedCourse },
+  });
+};
 
 const addSemesterFilter = () => {
   const FILTER_ID = "vit-ext-semester-filter";
@@ -192,28 +214,29 @@ const addSemesterFilter = () => {
   const courseSelect = document.getElementById("courseId");
   if (!courseSelect) return;
 
-  // Store all original options (excluding the default placeholder)
   const allOptions = Array.from(courseSelect.options);
   const defaultOption = allOptions.find(o => o.value === "");
   const courseOptions = allOptions.filter(o => o.value !== "");
-
   if (courseOptions.length === 0) return;
 
-  // Detect semesters
-  const fallOptions = courseOptions.filter(o => o.textContent.includes("Fall Semester"));
-  const winterOptions = courseOptions.filter(o => o.textContent.includes("Winter Semester"));
-
-  // Only add filter if there are multiple semesters
+  const optionInfo = courseOptions.map(option => ({ option, year: getAcademicYear(option.textContent) }));
+  const fallOptions = optionInfo.filter(item => /\bFall\s+Semester\b/i.test(item.option.textContent));
+  const winterOptions = optionInfo.filter(item => /\bWinter\s+Semester\b/i.test(item.option.textContent));
   if (fallOptions.length === 0 && winterOptions.length === 0) return;
 
-  // Find insertion point
+  const years = Array.from(new Map(
+    optionInfo.filter(item => item.year).map(item => [item.year.key, item.year])
+  ).values()).sort((a, b) => b.start - a.start);
+  const latestYear = years[0]?.key || "all";
+
   const fieldset = courseSelect.closest("fieldset");
   if (!fieldset) return;
   const legend = fieldset.querySelector("legend");
 
-  // Create filter bar
   const filterBar = document.createElement("div");
   filterBar.id = FILTER_ID;
+  filterBar._vitCourseSelect = courseSelect;
+  let userInteracted = false;
   Object.assign(filterBar.style, {
     display: "flex",
     alignItems: "center",
@@ -224,7 +247,6 @@ const addSemesterFilter = () => {
     flexWrap: "wrap",
   });
 
-  // Label
   const label = document.createElement("span");
   label.textContent = "Filter:";
   Object.assign(label.style, {
@@ -235,11 +257,8 @@ const addSemesterFilter = () => {
   });
   filterBar.appendChild(label);
 
-  // Button state
   const buttons = [];
-  let activeKey = "all";
-
-  // Minimal pill-shaped button styles
+  let activeKey = lastActiveFilter;
   const BTN_BASE = {
     padding: "5px 14px",
     borderRadius: "20px",
@@ -254,19 +273,26 @@ const addSemesterFilter = () => {
     lineHeight: "1.4",
     letterSpacing: "0.01em",
   };
-
   const BTN_ACTIVE = {
     backgroundColor: "#3b82f6",
     color: "#ffffff",
     borderColor: "#3b82f6",
     fontWeight: "600",
   };
-
   const BTN_INACTIVE = {
     backgroundColor: "transparent",
     color: "#475569",
     borderColor: "#e2e8f0",
     fontWeight: "500",
+  };
+
+  const setActiveBtn = (key) => {
+    activeKey = key;
+    lastActiveFilter = key;
+    buttons.forEach(({ btn, key: buttonKey }) => {
+      Object.assign(btn.style, buttonKey === key ? BTN_ACTIVE : BTN_INACTIVE);
+      btn.setAttribute("aria-pressed", String(buttonKey === key));
+    });
   };
 
   const createBtn = (text, key) => {
@@ -275,44 +301,81 @@ const addSemesterFilter = () => {
     btn.textContent = text;
     btn.dataset.semKey = key;
     Object.assign(btn.style, BTN_BASE);
-
     btn.addEventListener("mouseenter", () => {
       if (activeKey !== key) {
         btn.style.backgroundColor = "#f1f5f9";
         btn.style.borderColor = "#cbd5e1";
       }
     });
-
     btn.addEventListener("mouseleave", () => {
-      if (activeKey !== key) {
-        Object.assign(btn.style, BTN_INACTIVE);
-      }
+      if (activeKey !== key) Object.assign(btn.style, BTN_INACTIVE);
     });
-
-    btn.addEventListener("click", () => filterCourses(key));
+    btn.addEventListener("click", () => {
+      userInteracted = true;
+      filterCourses(key, lastActiveYear);
+    });
     filterBar.appendChild(btn);
     buttons.push({ btn, key });
-    return btn;
   };
 
-  const setActiveBtn = (key) => {
-    activeKey = key;
-    lastActiveFilter = key;
-    buttons.forEach(b => {
-      if (b.key === key) {
-        Object.assign(b.btn.style, BTN_ACTIVE);
-      } else {
-        Object.assign(b.btn.style, BTN_INACTIVE);
-      }
-    });
-  };
-
-  // Create filter buttons
   createBtn("All", "all");
   if (fallOptions.length > 0) createBtn("Fall · " + fallOptions.length, "fall");
   if (winterOptions.length > 0) createBtn("Winter · " + winterOptions.length, "winter");
 
-  // Course count badge
+  const yearLabel = document.createElement("label");
+  yearLabel.textContent = "Year:";
+  yearLabel.htmlFor = "vit-ext-academic-year-filter";
+  Object.assign(yearLabel.style, {
+    fontSize: "13px",
+    fontWeight: "600",
+    color: "#64748b",
+    marginLeft: "8px",
+  });
+
+  const yearSelect = document.createElement("select");
+  yearSelect.id = "vit-ext-academic-year-filter";
+  yearSelect.title = "Filter courses by academic year";
+  Object.assign(yearSelect.style, {
+    padding: "5px 28px 5px 10px",
+    borderRadius: "20px",
+    fontSize: "12px",
+    cursor: "pointer",
+    border: "1px solid #e2e8f0",
+    backgroundColor: "transparent",
+    color: "#475569",
+    lineHeight: "1.4",
+  });
+  const allYearsOption = document.createElement("option");
+  allYearsOption.value = "all";
+  allYearsOption.textContent = "All years";
+  yearSelect.appendChild(allYearsOption);
+  years.forEach(year => {
+    const option = document.createElement("option");
+    option.value = year.key;
+    option.textContent = year.label;
+    yearSelect.appendChild(option);
+  });
+  const initialYear = lastActiveYear === "latest" ? latestYear : lastActiveYear;
+  yearSelect.value = [...yearSelect.options].some(option => option.value === initialYear) ? initialYear : latestYear;
+  lastActiveYear = yearSelect.value;
+  yearSelect.addEventListener("change", () => {
+    userInteracted = true;
+    filterCourses(lastActiveFilter, yearSelect.value);
+  });
+  // Pick the year first; the semester counts then reflect that year.
+  filterBar.insertBefore(yearSelect, filterBar.firstChild);
+  filterBar.insertBefore(yearLabel, yearSelect);
+  if (!document.getElementById("vit-ext-course-filter-styles")) {
+    const style = document.createElement("style");
+    style.id = "vit-ext-course-filter-styles";
+    style.textContent = `
+      #vit-ext-semester-filter :focus-visible { outline: 2px solid #3b82f6 !important; outline-offset: 3px; }
+      html[data-vtop-dark=true] #vit-ext-semester-filter button[aria-pressed=true] { background: #1d4ed8 !important; color: #fff !important; }
+      html[data-vtop-dark=true] #vit-ext-semester-filter button[aria-pressed=false] { color: #d5deec !important; border-color: #525966 !important; }
+    `;
+    document.head.appendChild(style);
+  }
+
   const badge = document.createElement("span");
   Object.assign(badge.style, {
     marginLeft: "auto",
@@ -320,7 +383,6 @@ const addSemesterFilter = () => {
     color: "#94a3b8",
     fontWeight: "500",
   });
-  badge.textContent = courseOptions.length + " courses";
   filterBar.appendChild(badge);
 
   // Hide Detail toggle button — placed to the right of the badge
@@ -352,67 +414,131 @@ const addSemesterFilter = () => {
     hideDetailBtn.style.borderColor = "#e2e8f0";
   });
 
-  // Restore persisted state on creation
-  chrome.storage.sync.get(["vitDetailHidden"], (result) => {
-    if (result.vitDetailHidden) {
-      hideDetailBtn.textContent = "Show Detail ▼";
-      // Apply to fieldset if it's already in the DOM
-      const fs = document.getElementById("courseAccordion")?.closest("fieldset");
-      if (fs) fs.style.display = "none";
-    }
-  });
+  if (chrome.storage?.sync) {
+    chrome.storage.sync.get(["vitDetailHidden"], (result) => {
+      if (result.vitDetailHidden) {
+        hideDetailBtn.textContent = "Show Detail ▼";
+        const fs = document.getElementById("courseAccordion")?.closest("fieldset");
+        if (fs) fs.style.display = "none";
+      }
+    });
+  }
 
   hideDetailBtn.addEventListener("click", () => {
     const detailFieldset = document.getElementById("courseAccordion")?.closest("fieldset");
     if (!detailFieldset) return;
     const nowHidden = detailFieldset.style.display === "none";
-    // Toggle
     detailFieldset.style.display = nowHidden ? "" : "none";
     hideDetailBtn.textContent = nowHidden ? "Hide Detail ▲" : "Show Detail ▼";
-    chrome.storage.sync.set({ vitDetailHidden: !nowHidden });
+    if (chrome.storage?.sync) chrome.storage.sync.set({ vitDetailHidden: !nowHidden });
   });
   filterBar.appendChild(hideDetailBtn);
 
-  // Filter logic
-  const filterCourses = (key) => {
-    const selectedValue = courseSelect.value;
+  const filterCourses = (key, yearKey, persist = true) => {
+    const selectedValue = courseSelect.value || lastSelectedCourse;
+    const selectedYear = yearKey === "latest" ? latestYear : yearKey;
 
-    while (courseSelect.options.length > 0) {
-      courseSelect.remove(0);
-    }
-
+    while (courseSelect.options.length > 0) courseSelect.remove(0);
     if (defaultOption) courseSelect.appendChild(defaultOption.cloneNode(true));
 
-    const filtered = key === "fall" ? fallOptions
-      : key === "winter" ? winterOptions
-        : courseOptions;
+    const filtered = optionInfo.filter(({ option, year }) => {
+      const matchesSemester = key === "all"
+        || (key === "fall" && /\bFall\s+Semester\b/i.test(option.textContent))
+        || (key === "winter" && /\bWinter\s+Semester\b/i.test(option.textContent));
+      const matchesYear = selectedYear === "all" || (year && year.key === selectedYear);
+      return matchesSemester && matchesYear;
+    });
+    filtered.forEach(({ option }) => courseSelect.appendChild(option.cloneNode(true)));
 
-    filtered.forEach(opt => courseSelect.appendChild(opt.cloneNode(true)));
-
-    if (selectedValue && Array.from(courseSelect.options).some(o => o.value === selectedValue)) {
+    if (selectedValue && [...courseSelect.options].some(option => option.value === selectedValue)) {
       courseSelect.value = selectedValue;
     } else {
       courseSelect.selectedIndex = 0;
     }
 
     setActiveBtn(key);
+    lastSelectedCourse = courseSelect.value;
+    lastActiveYear = selectedYear;
+    yearSelect.value = selectedYear;
+    const yearOptions = optionInfo.filter(({ year }) => selectedYear === "all" || (year && year.key === selectedYear));
+    buttons.forEach(({ btn, key: buttonKey }) => {
+      if (buttonKey === "all") {
+        btn.textContent = "All · " + yearOptions.length;
+      } else {
+        const semesterName = buttonKey === "fall" ? "Fall" : "Winter";
+        const count = yearOptions.filter(({ option }) => new RegExp(`\\b${semesterName}\\s+Semester\\b`, "i").test(option.textContent)).length;
+        btn.textContent = `${semesterName} · ${count}`;
+      }
+    });
+    badge.textContent = filtered.length + " courses";
+    if (persist) saveCourseFilter();
   };
 
-  // Insert into DOM
-  if (legend) {
-    legend.insertAdjacentElement("afterend", filterBar);
-  } else {
-    fieldset.insertBefore(filterBar, fieldset.firstChild);
-  }
+  if (legend) legend.insertAdjacentElement("afterend", filterBar);
+  else fieldset.insertBefore(filterBar, fieldset.firstChild);
 
-  // Restore previous filter state
-  setActiveBtn(lastActiveFilter);
-  if (lastActiveFilter !== "all") {
-    filterCourses(lastActiveFilter);
+  // Newer academic year first, so older Fall/Winter courses are hidden until selected.
+  filterCourses(lastActiveFilter, lastActiveYear === "latest" ? latestYear : lastActiveYear, false);
+
+  courseSelect.addEventListener("change", () => {
+    userInteracted = true;
+    lastSelectedCourse = courseSelect.value;
+    saveCourseFilter();
+  });
+
+  if (chrome.storage?.local) {
+    const storageKey = getCourseFilterStorageKey();
+    chrome.storage.local.get([storageKey, COURSE_FILTER_STORAGE_KEY], result => {
+      if (!courseSelect.isConnected || userInteracted) return;
+      const stored = result?.[storageKey] || result?.[COURSE_FILTER_STORAGE_KEY];
+      if (!stored) {
+        saveCourseFilter();
+        return;
+      }
+      const storedSemester = ["all", "fall", "winter"].includes(stored.semester) ? stored.semester : "all";
+      const storedYear = stored.year === "all" || years.some(year => year.key === stored.year) ? stored.year : latestYear;
+      lastSelectedCourse = typeof stored.course === "string" ? stored.course : "";
+      const previousValue = courseSelect.value;
+      filterCourses(storedSemester, storedYear);
+      if (courseSelect.value && courseSelect.value !== previousValue) {
+        courseSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
   }
 };
 
-// ── Message listener for course page modifications ──
+// Keep the Course Materials table useful for large course folders. VTOP creates
+// this DataTable after the course detail arrives through AJAX, so this is called
+// from the same observer as the semester filters.
+const coursePageLengthApplied = new WeakSet();
+const applyCourseMaterialsPageLength = () => {
+  const lengthSelects = Array.from(document.querySelectorAll(".dataTables_length select, .dt-length select, select[name$='_length']"));
+  lengthSelects.forEach(select => {
+    if (coursePageLengthApplied.has(select)) return;
+    const fieldset = select.closest("fieldset");
+    const legend = fieldset?.querySelector("legend")?.textContent || "";
+    const wrapper = select.closest(".dataTables_wrapper, .dt-container");
+    const context = `${legend} ${wrapper?.parentElement?.textContent || ""}`;
+    if (!/Course Materials/i.test(context)) return;
+
+    if (![...select.options].some(option => option.value === "50")) {
+      const option = document.createElement("option");
+      option.value = "50";
+      option.textContent = "50";
+      select.appendChild(option);
+    }
+
+    coursePageLengthApplied.add(select);
+    if (select.value !== "50") {
+      select.value = "50";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    // Dispatching a native change reaches DataTables in the page's own world.
+    // Do this once so a later, explicit user choice is respected.
+  });
+};
+
 chrome.runtime.onMessage.addListener((request) => {
   if (request.message === "course_page_change") {
     try {
@@ -447,8 +573,13 @@ chrome.runtime.onMessage.addListener((request) => {
   let filterDebounce = null;
   let accordionSeen = false;
   const coursePageObserver = new MutationObserver(() => {
+    applyCourseMaterialsPageLength();
     const courseSelect = document.getElementById("courseId");
-    const filterExists = document.getElementById("vit-ext-semester-filter");
+    let filterExists = document.getElementById("vit-ext-semester-filter");
+    if (filterExists && filterExists._vitCourseSelect !== courseSelect) {
+      filterExists.remove();
+      filterExists = null;
+    }
     if (courseSelect && !filterExists) {
       if (filterDebounce) clearTimeout(filterDebounce);
       filterDebounce = setTimeout(() => addSemesterFilter(), 300);
@@ -474,6 +605,13 @@ chrome.runtime.onMessage.addListener((request) => {
     }
   });
   coursePageObserver.observe(document.body, { childList: true, subtree: true });
+  addSemesterFilter();
+  // The page may already have finished initializing DataTables before the
+  // content script is attached, so handle that case as well as later AJAX DOM
+  // updates.
+  applyCourseMaterialsPageLength();
+  setTimeout(applyCourseMaterialsPageLength, 250);
+  setTimeout(applyCourseMaterialsPageLength, 1000);
 })();
 
 // ── Intercept .download-btn[data-fileid] clicks — fetch file ourselves ──

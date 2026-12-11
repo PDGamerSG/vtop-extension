@@ -3,391 +3,483 @@
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
+const DA_DETAIL_ENDPOINT = "/vtop/examinations/processDigitalAssignment";
 let da_upload = true;
-let da_page = async () => {
-  let due_sync = [];
+let daPageRun = 0;
+
+const parseVtopDate = (value) => {
+  const text = String(value || "").replace(/\s+/g, " ").trim();
+  if (!text || /^[\-\u2013\u2014]$/.test(text)) return null;
+
+  const match = text.match(/^(\d{1,2})[-\s]([A-Za-z]{3,9})[-\s](\d{4})(?:\s+(\d{1,2}):(\d{2})(?:\s*(AM|PM))?)?/i);
+  if (!match) {
+    const parsed = Date.parse(text);
+    return Number.isNaN(parsed) ? null : parsed;
+  }
+
+  const months = {
+    jan: 0, january: 0, feb: 1, february: 1, mar: 2, march: 2,
+    apr: 3, april: 3, may: 4, jun: 5, june: 5, jul: 6, july: 6,
+    aug: 7, august: 7, sep: 8, sept: 8, september: 8, oct: 9,
+    october: 9, nov: 10, november: 10, dec: 11, december: 11,
+  };
+  const month = months[match[2].toLowerCase()];
+  if (month === undefined) return null;
+
+  let hour = Number(match[4] || 0);
+  const minute = Number(match[5] || 0);
+  if (match[6]) {
+    const meridiem = match[6].toUpperCase();
+    if (meridiem === "PM" && hour < 12) hour += 12;
+    if (meridiem === "AM" && hour === 12) hour = 0;
+  }
+  const parsed = new Date(Number(match[3]), month, Number(match[1]), hour, minute).getTime();
+  return Number.isNaN(parsed) ? null : parsed;
+};
+
+const getDaAuth = () => {
+  const authInput = document.getElementById("authorizedID");
+  if (authInput?.value || authInput?.defaultValue) return (authInput.value || authInput.defaultValue).trim();
+  const header = document.querySelector(".navbar-text.text-light.small.fw-bold, .VTopHeaderStyle");
+  return (header?.innerText || "").replace("(STUDENT)", "").trim();
+};
+
+const getDaCsrf = () => {
+  const csrf = Array.from(document.getElementsByName("_csrf"))
+    .map(input => input.value || input.defaultValue)
+    .find(Boolean);
+  return csrf || "";
+};
+
+const getDaMainTable = () => Array.from(document.querySelectorAll("table.customTable"))
+  .find(table => /Dashboard/i.test(table.querySelector(".tableHeader")?.textContent || ""))
+  || document.querySelector("table.customTable");
+
+const headerIndex = (header, pattern, fallback) => {
+  const index = Array.from(header?.cells || []).findIndex(cell => pattern.test(cell.textContent || ""));
+  return index >= 0 ? index : fallback;
+};
+
+const setDaHeaderCell = (header, key, label, width, beforeCell = null) => {
+  const existing = Array.from(header.cells).find(cell => cell.dataset.vitDaColumn === key);
+  if (existing) return existing;
+  const cell = document.createElement("td");
+  if (beforeCell && beforeCell.parentElement === header) header.insertBefore(cell, beforeCell);
+  else header.appendChild(cell);
+  cell.dataset.vitDaColumn = key;
+  cell.dataset.vitSortKey = key;
+  cell.dataset.vitSortSortable = "true";
+  cell.textContent = label;
+  cell.style.width = width;
+  cell.style.verticalAlign = "middle";
+  return cell;
+};
+
+const setDaBodyCell = (row, key, width, beforeCell = null) => {
+  const existing = Array.from(row.cells).find(cell => cell.dataset.vitDaColumn === key);
+  if (existing) return existing;
+  const cell = document.createElement("td");
+  if (beforeCell && beforeCell.parentElement === row) row.insertBefore(cell, beforeCell);
+  else row.appendChild(cell);
+  cell.dataset.vitDaColumn = key;
+  cell.dataset.vitSortKey = key;
+  cell.style.width = width;
+  cell.style.verticalAlign = "middle";
+  cell.style.textAlign = "center";
+  return cell;
+};
+
+const DA_COLUMN_WIDTHS = {
+  serial: "4%",
+  classNumber: "10%",
+  courseCode: "8%",
+  courseTitle: "14%",
+  courseType: "5%",
+  faculty: "8%",
+  upcoming: "16%",
+  status: "16%",
+  dueDate: "15%",
+  dashboard: "4%",
+};
+
+const getDaColumnKey = (cell) => {
+  if (cell?.dataset?.vitDaColumn === "upcoming") return "upcoming";
+  if (cell?.dataset?.vitDaColumn === "status") return "status";
+  if (cell?.dataset?.vitDaColumn === "due-date") return "dueDate";
+  const text = cell?.textContent?.replace(/\s+/g, " ").trim().toLowerCase() || "";
+  if (/^sl\.?\s*no/.test(text)) return "serial";
+  if (/^class\s*nbr|class\s*number/.test(text)) return "classNumber";
+  if (/^course\s*code/.test(text)) return "courseCode";
+  if (/^course\s*title/.test(text)) return "courseTitle";
+  if (/^course\s*type/.test(text)) return "courseType";
+  if (/^upcoming\s+dues/.test(text)) return "upcoming";
+  if (/^upload\s+status/.test(text)) return "status";
+  if (/^due\s+date/.test(text)) return "dueDate";
+  if (/^faculty\s*name/.test(text)) return "faculty";
+  if (/^dashboard/.test(text)) return "dashboard";
+  return null;
+};
+
+const applyDaColumnWidths = (table, header, rows) => {
+  table.style.tableLayout = "fixed";
+  [...header.cells, ...rows.flatMap(row => [...row.cells])].forEach(cell => {
+    const key = getDaColumnKey(cell);
+    const width = key ? DA_COLUMN_WIDTHS[key] : null;
+    if (!width) return;
+    cell.style.width = width;
+    cell.style.maxWidth = width;
+    cell.style.whiteSpace = "normal";
+    cell.style.overflowWrap = "anywhere";
+    cell.style.wordBreak = "normal";
+  });
+};
+
+const removeLegacyLastUploadColumn = (table, header) => {
+  const legacyCell = Array.from(header.cells).find(cell =>
+    cell.dataset.vitDaColumn === "last-upload" || /^last\s+upload$/i.test(cell.textContent.replace(/\s+/g, " ").trim())
+  );
+  const columnIndex = legacyCell ? Array.from(header.cells).indexOf(legacyCell) : -1;
+  legacyCell?.remove();
+  table.querySelectorAll("tr.tableContent").forEach(row => {
+    if (columnIndex >= 0) row.cells[columnIndex]?.remove();
+    else row.querySelector("[data-vit-da-column='last-upload']")?.remove();
+  });
+};
+
+const getUploadPayload = (assignmentRow) => {
+  const button = assignmentRow.querySelector("button#downloadStudentDA, [name='downloadStudentDA']");
+  if (!button) return null;
+  let code = button.getAttribute("data-code") || "";
+  let classid = button.getAttribute("data-classid") || "";
+  if (!code || !classid) {
+    const match = (button.getAttribute("onclick") || "").match(/'([^']+)'[^']*,'([^']+)'/);
+    if (match) {
+      code = code || match[1];
+      classid = classid || match[2];
+    }
+  }
+  return code && classid ? { code, classid } : null;
+};
+
+const parseDaDetail = (html) => {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const courseRow = doc.querySelector("table.customTable tr.tableContent");
+  const courseCode = courseRow?.cells?.[1]?.textContent.trim() || "";
+  const courseTitle = courseRow?.cells?.[2]?.textContent.trim() || "";
+  const assignments = [];
+  const now = Date.now();
+
+  doc.querySelectorAll("table.customTable tr.tableContent").forEach(row => {
+    if (row.cells.length < 7) return;
+    const dueCell = row.cells[4];
+    const dueElement = dueCell.querySelector("span") || dueCell;
+    const dueText = dueElement.textContent.trim();
+    const dueTime = parseVtopDate(dueText);
+    const updatedText = row.cells[6].textContent.replace(/\s+/g, " ").trim();
+    const hasUpload = Boolean(updatedText && !/^[\-\u2013\u2014]$/.test(updatedText) && !/^(upload|edit)$/i.test(updatedText));
+    const color = (dueElement.style.color || "").toLowerCase();
+    const isFuture = color === "green" || color === "rgb(0, 128, 0)" || (dueTime !== null && dueTime >= now);
+    const assignment = {
+      dueText,
+      dueTime,
+      isFuture,
+      isUploaded: hasUpload,
+      uploadText: updatedText,
+      uploadPayload: getUploadPayload(row),
+      downloadLink: row.cells[5]?.firstElementChild || null,
+      courseCode,
+      courseTitle,
+    };
+    assignments.push(assignment);
+  });
+
+  const future = assignments.filter(assignment => assignment.isFuture && assignment.dueTime !== null)
+    .sort((a, b) => a.dueTime - b.dueTime);
+  const unuploadedFuture = future.filter(assignment => !assignment.isUploaded);
+
+  return {
+    courseCode,
+    courseTitle,
+    due: unuploadedFuture[0] || {
+      dueText: "Nothing Left.",
+      downloadLink: null,
+      courseCode,
+      courseTitle,
+    },
+    nextAssignment: future[0] || null,
+  };
+};
+
+const createMainViewButton = (payload, authId, csrf) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "btn btn-sm btn-link view-pdf-btn-main";
+  button.innerHTML = '<i class="bi bi-eye-fill"></i> View';
+  button.title = "View uploaded document";
+  button.style.cssText = "color:#0ea5e9;text-decoration:none;font-weight:600;display:block;margin:0 auto;transition:transform .2s,color .2s";
+  button.addEventListener("mouseenter", () => {
+    button.style.transform = "scale(1.05)";
+    button.style.color = "#0284c7";
+  });
+  button.addEventListener("mouseleave", () => {
+    button.style.transform = "scale(1)";
+    button.style.color = "#0ea5e9";
+  });
+  button.addEventListener("click", async event => {
+    event.preventDefault();
+    event.stopPropagation();
+    const original = button.innerHTML;
+    button.innerHTML = '<i class="bi bi-hourglass-split"></i> Wait...';
+    button.disabled = true;
+    try {
+      const formData = new URLSearchParams({
+        authorizedID: authId,
+        code1: payload.code,
+        classId1: payload.classid,
+      });
+      if (csrf) formData.append("_csrf", csrf);
+      const response = await fetch("examinations/downloadSTudentDA/", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
+        body: formData,
+      });
+      if (!response.ok) throw new Error(`Download failed (${response.status})`);
+      let blob = await response.blob();
+      if (blob.type === "application/octet-stream" || !blob.type) blob = new Blob([blob], { type: "application/pdf" });
+      const blobUrl = URL.createObjectURL(blob);
+      if (typeof openPdfViewer === "function") openPdfViewer(blobUrl);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    } catch (error) {
+      console.error("Error viewing document:", error);
+      alert("Unable to view this document. Please try again.");
+    } finally {
+      button.innerHTML = original;
+      button.disabled = false;
+    }
+  });
+  return button;
+};
+
+const renderDaResult = (row, cells, result, authId, csrf, now) => {
+  const dueCell = cells.due;
+  const statusCell = cells.status;
+  const dueDateCell = cells.dueDate;
+  dueCell.replaceChildren();
+  statusCell.replaceChildren();
+  dueDateCell.replaceChildren();
+
+  const dueTime = parseVtopDate(result.due.dueText);
+  const daysLeft = dueTime === null ? null : Math.ceil((dueTime - now) / 86400000);
+  dueCell.style.background = dueTime === null ? "transparent" : (daysLeft <= 3 ? "rgb(238, 75, 43, .6)" : "rgb(170, 255, 0, .6)");
+  const dueText = document.createElement("span");
+  dueText.textContent = result.due.dueText;
+  dueCell.appendChild(dueText);
+  if (daysLeft !== null && result.due.dueText !== "Nothing Left.") {
+    const daysText = document.createElement("small");
+    daysText.textContent = ` (${daysLeft} days left)`;
+    dueCell.appendChild(document.createElement("br"));
+    dueCell.appendChild(daysText);
+  }
+  if (result.due.downloadLink?.nodeName) dueCell.appendChild(result.due.downloadLink.cloneNode(true));
+
+  const next = result.nextAssignment;
+  if (next) {
+    statusCell.style.background = next.isUploaded ? "rgb(170, 255, 0, .6)" : "rgb(238, 75, 43, .6)";
+    const status = document.createElement("span");
+    status.textContent = next.isUploaded ? `${next.uploadText} (Uploaded)` : `${next.dueText} (Not Uploaded)`;
+    statusCell.appendChild(status);
+    if (next.isUploaded && next.uploadPayload) statusCell.appendChild(createMainViewButton(next.uploadPayload, authId, csrf));
+  } else {
+    statusCell.style.background = "transparent";
+    statusCell.textContent = "-";
+  }
+
+  const nextDueText = next
+    ? `${next.dueText}${next.isUploaded ? " (Uploaded)" : ""}`
+    : "Nothing Left.";
+  dueDateCell.textContent = nextDueText;
+  dueDateCell.title = next
+    ? `Due date: ${next.dueText}${next.isUploaded ? " (Uploaded)" : ""}`
+    : "No upcoming due date";
+};
+
+const fetchDaDetail = async (classId, authId, csrf) => {
+  const formData = new URLSearchParams({
+    authorizedID: authId,
+    x: new Date().toUTCString(),
+    classId,
+  });
+  if (csrf) formData.append("_csrf", csrf);
+  const response = await fetch(DA_DETAIL_ENDPOINT, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+      "X-Requested-With": "XMLHttpRequest",
+    },
+    body: formData,
+  });
+  if (!response.ok) throw new Error(`Course details failed (${response.status})`);
+  return parseDaDetail(await response.text());
+};
+
+const da_page = async () => {
+  const runId = ++daPageRun;
   da_upload = false;
   try {
-    let reg_no, csrf;
-    if (
-      document.getElementsByClassName(
-        "navbar-text text-light small fw-bold"
-      )[0] != undefined
-    ) {
-      reg_no = document
-        .getElementsByClassName("navbar-text text-light small fw-bold")[0]
-        .innerText.replace("(STUDENT)", "")
-        .trim();
-    } else {
-      reg_no = document
-        .getElementsByClassName("VTopHeaderStyle")[0]
-        .innerText.replace("(STUDENT)", "")
-        .trim();
-    }
-    let table = document.getElementsByClassName("customTable")[0].children[0];
-    let date = new Date().getTime();
-    try {
-      csrf = document.getElementsByName("_csrf")[3].defaultValue;
-    } catch { }
+    const table = getDaMainTable();
+    const header = table?.querySelector("tr.tableHeader");
+    if (!table || !header) return;
 
-    //Head Edit
-    let table_head = document.getElementsByClassName("tableHeader");
-    let edited_head = table_head[0].innerHTML.split("\n");
-    // Reduce Course Title width to make room for the new columns
-    edited_head = edited_head.map(h => h.replace('width: 45%;', 'width: 32%;'));
-    edited_head.splice(5, 0, '<td style="width: 12%;">Upcoming Dues</td>');
-    edited_head.splice(6, 0, '<td style="width: 13%;">Upload Status</td>');
-    table_head[0].innerHTML = edited_head.join("");
+    removeLegacyLastUploadColumn(table, header);
 
-    //body edit
-    let rows = document.querySelectorAll(".tableContent");
-    rows.forEach((row) => {
-      let edited_row = row.innerHTML.split("\n");
-      edited_row.splice(6, 0, '<td style="width: 12%;"></td>');
-      edited_row.splice(7, 0, '<td style="width: 13%;"></td>');
-      row.innerHTML = edited_row.join("");
+    const authId = getDaAuth();
+    const csrf = getDaCsrf();
+    const classIndex = headerIndex(header, /class\s*(nbr|number)/i, 1);
+    const dashboardIndex = headerIndex(header, /dashboard/i, header.cells.length - 1);
+    const courseTypeIndex = headerIndex(header, /course\s*type/i, 4);
+    const dashboardHeader = header.cells[dashboardIndex];
+    const courseTypeHeader = header.cells[courseTypeIndex];
+    const dueHeader = setDaHeaderCell(header, "upcoming", "Upcoming Dues", "16%", courseTypeHeader);
+    const statusHeader = setDaHeaderCell(header, "status", "Upload Status", "16%", courseTypeHeader);
+    const dueDateHeader = setDaHeaderCell(header, "due-date", "Due Date", "15%", courseTypeHeader);
+    [dueHeader, statusHeader, dueDateHeader].forEach(cell => {
+      cell.dataset.vitSortSortable = "true";
+      cell.style.cursor = "pointer";
     });
+    if (dashboardHeader) dashboardHeader.dataset.vitSortSortable = "false";
 
-    for (let i = 1; i < table.children.length; i++) {
-      const classid = table.children[i].children[1].innerHTML;
-      if (table.children[i].children[3].children.length != 1) {
-        await fetch(
-          `${window.location.origin}/vtop/examinations/processDigitalAssignment`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type":
-                "application/x-www-form-urlencoded; charset=UTF-8",
-              "X-Requested-With": "XMLHttpRequest",
-            },
-            body: `authorizedID=${reg_no}&x=${new Date().toGMTString()}&classId=${classid}&_csrf=${csrf}`,
-          }
-        )
-          .then((res) => res.text())
-          .then(async (data) => {
-            var parser = new DOMParser();
-            var doc = parser.parseFromString(data, "text/html");
-            var table_inner = doc.getElementsByClassName(
-              "fixedContent tableContent"
-            );
-            let course_code = doc.getElementsByClassName(
-              "fixedContent tableContent"
-            )[0].children[1].innerText;
-            let course_title = doc.getElementsByClassName(
-              "fixedContent tableContent"
-            )[0].children[2].innerText;
-            //   console.log(table_inner);
-            var due_date = await new Promise((resolve) => {
-              let due_dates = [];
-              let all_future_assignments = [];
-              table_inner = Array.from(table_inner);
-              table_inner.forEach((row) => {
-                let date = row.childNodes[9] ? row.childNodes[9].childNodes[1] : null;
-                if (!date) return;
+    const courseRows = Array.from(table.querySelectorAll("tr.tableContent")).map(row => {
+      const dashboardCell = row.cells[dashboardIndex];
+      const courseTypeCell = row.cells[courseTypeIndex];
+      const cells = {
+        due: setDaBodyCell(row, "upcoming", "16%", courseTypeCell),
+        status: setDaBodyCell(row, "status", "16%", courseTypeCell),
+        dueDate: setDaBodyCell(row, "due-date", "15%", courseTypeCell),
+      };
+      const classId = row.cells[classIndex]?.textContent.trim() || "";
+      cells.due.innerHTML = '<span aria-live="polite">Loading...</span>';
+      cells.status.innerHTML = '<span aria-live="polite">Loading...</span>';
+      cells.dueDate.innerHTML = '<span aria-live="polite">Loading...</span>';
+      return { row, cells, classId, dashboardCell: row.cells[dashboardIndex] };
+    }).filter(course => course.classId && course.dashboardCell);
+    applyDaColumnWidths(table, header, courseRows.map(course => course.row));
 
-                let is_un_uploaded = true;
-                let upload_info = "";
-                let upload_payload = null;
-                try {
-                  // Fallback: the old logic checking if children[0].innerHTML === ""
-                  if (row.children[6] && row.children[6].children[0] && row.children[6].children[0].innerHTML === "") {
-                    is_un_uploaded = true;
-                  } else if (row.children[6]) {
-                    upload_info = row.children[6].innerText.trim();
-                    if (upload_info !== "" && upload_info !== "-" && !upload_info.toLowerCase().includes("upload")) {
-                      is_un_uploaded = false;
-                      let btn = row.querySelector("button#downloadStudentDA");
-                      if (btn) {
-                        let code = btn.getAttribute("data-code") || "";
-                        let classid = btn.getAttribute("data-classid") || "";
-                        if (!code || !classid) {
-                          let onclickStr = btn.getAttribute("onclick") || "";
-                          let match = onclickStr.match(/'([^']+)'.*?,'([^']+)'/);
-                          if (match) {
-                            code = match[1];
-                            classid = match[2];
-                          }
-                        }
-                        upload_payload = { code, classid };
-                      }
-                    }
-                  }
-                } catch { }
-
-                try {
-                  if (date.style.color == "green") {
-                    let download_link = row.childNodes[11] ? row.childNodes[11].childNodes : [];
-                    let assignment_obj = {
-                      date_due: date.innerHTML,
-                      download_link: download_link.length > 0 ? download_link[0] : document.createElement("div"),
-                      course_code: course_code,
-                      course_title: course_title,
-                      is_uploaded: !is_un_uploaded,
-                      upload_info: upload_info,
-                      upload_payload: upload_payload
-                    };
-
-                    all_future_assignments.push(assignment_obj);
-
-                    if (is_un_uploaded) {
-                      due_dates.push(assignment_obj);
-                    }
-                  }
-                } catch { }
-              });
-
-              if (all_future_assignments.length > 0) {
-                all_future_assignments.sort((a, b) => new Date(a.date_due) - new Date(b.date_due));
-              }
-
-              if (due_dates.length > 0) {
-                due_dates.sort((a, b) => {
-                  return new Date(a.date_due) - new Date(b.date_due);
-                });
-                resolve({
-                  due: due_dates[0],
-                  next_any: all_future_assignments.length > 0 ? all_future_assignments[0] : null
-                });
-              } else {
-                resolve({
-                  due: {
-                    date_due: "Nothing Left.",
-                    download_link: document.createElement("div"),
-                    course_code: course_code,
-                    course_title: course_title,
-                  },
-                  next_any: all_future_assignments.length > 0 ? all_future_assignments[0] : null
-                });
-              }
-              due_sync.push(due_dates);
-            }).then((data) => data);
-
-            var due = new Date(due_date.due.date_due.replace(/-/g, " ")).getTime();
-            var color =
-              (due - date) / (3600 * 24 * 1000) <= 3
-                ? "rgb(238, 75, 43,0.6)"
-                : "rgb(170, 255, 0,0.6)";
-            let days_left = Math.ceil((due - date) / (3600 * 24 * 1000));
-            // Transparent background if 'Nothing Left.'
-            if (isNaN(due)) color = "transparent";
-
-            table.children[i].children[4].style.background = color;
-            if (!isNaN(days_left)) {
-              table.children[i].children[4].innerHTML += `<span>${due_date.due.date_due}<br>(${days_left} days left)</span>`;
-            } else {
-              table.children[i].children[4].innerHTML += `<span>${due_date.due.date_due}</span>`;
-            }
-            if (due_date.due.download_link && due_date.due.download_link.nodeName) {
-              table.children[i].children[4].children[0].appendChild(due_date.due.download_link.cloneNode(true));
-            }
-
-            // Populate Upload Status column
-            let next_assign = due_date.next_any;
-            if (next_assign) {
-              let is_up = next_assign.is_uploaded;
-              let bg_color = is_up ? "rgb(170, 255, 0,0.6)" : "rgb(238, 75, 43,0.6)"; // Green if uploaded, Red if not
-              table.children[i].children[5].style.background = bg_color;
-
-              let text_val = is_up ? `<span>${next_assign.upload_info}</span><br><span style="font-weight:bold;">(Uploaded)</span>`
-                : `<span>${next_assign.date_due}</span><br><span style="font-weight:bold;">(Not Uploaded)</span>`;
-              table.children[i].children[5].innerHTML = `<span style="display:inline-block; margin-bottom: 5px;">${text_val}</span>`;
-
-              if (is_up && next_assign.upload_payload) {
-                let viewBtn = document.createElement("button");
-                viewBtn.innerHTML = '<i class="bi bi-eye-fill"></i> View';
-                viewBtn.className = "btn btn-sm btn-link view-pdf-btn-main";
-                viewBtn.style.color = "#0ea5e9";
-                viewBtn.style.textDecoration = "none";
-                viewBtn.style.fontWeight = "600";
-                viewBtn.style.display = "block";
-                viewBtn.style.margin = "0 auto";
-                viewBtn.style.transition = "transform 0.2s, color 0.2s";
-
-                viewBtn.onmouseover = () => {
-                  viewBtn.style.transform = "scale(1.05)";
-                  viewBtn.style.color = "#0284c7";
-                };
-                viewBtn.onmouseout = () => {
-                  viewBtn.style.transform = "scale(1)";
-                  viewBtn.style.color = "#0ea5e9";
-                };
-
-                let p = next_assign.upload_payload;
-                viewBtn.onclick = async (e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-
-                  let originalHtml = viewBtn.innerHTML;
-                  viewBtn.innerHTML = '<i class="bi bi-hourglass-split"></i> Wait...';
-                  viewBtn.style.pointerEvents = "none";
-
-                  try {
-                    let actionUrl = "examinations/downloadSTudentDA/";
-                    let formData = new URLSearchParams();
-
-                    formData.append("authorizedID", reg_no);
-                    formData.append("code1", p.code);
-                    formData.append("classId1", p.classid);
-                    if (csrf) formData.append("_csrf", csrf);
-
-                    let res = await fetch(actionUrl, {
-                      method: "POST",
-                      headers: {
-                        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-                      },
-                      body: formData,
-                    });
-
-                    if (res.ok) {
-                      let blob = await res.blob();
-                      if (blob.type === "application/octet-stream" || !blob.type) {
-                        blob = new Blob([blob], { type: "application/pdf" });
-                      }
-
-                      let blobUrl = URL.createObjectURL(blob);
-                      openPdfViewer(blobUrl);
-
-                      setTimeout(() => {
-                        URL.revokeObjectURL(blobUrl);
-                      }, 5000);
-                    } else {
-                      console.error("Fetch failed. Status:", res.status);
-                      alert("Failed to fetch document! Please try refreshing the page.");
-                    }
-                  } catch (error) {
-                    console.error("Error viewing document:", error);
-                    alert("Error viewing document. Please try again.");
-                  } finally {
-                    viewBtn.innerHTML = originalHtml;
-                    viewBtn.style.pointerEvents = "auto";
-                  }
-                };
-
-                table.children[i].children[5].appendChild(viewBtn);
-              }
-            } else {
-              table.children[i].children[5].style.background = "transparent";
-              table.children[i].children[5].innerHTML = `<span>-</span>`;
-            }
-          })
-          .catch((err) => console.log(err));
+    const results = await Promise.all(courseRows.map(async course => {
+      try {
+        return { course, result: await fetchDaDetail(course.classId, authId, csrf) };
+      } catch (error) {
+        console.error("Unable to load assignment details:", course.classId, error);
+        return { course, error };
       }
-    }
-    // console.log(due_sync);
+    }));
+    if (runId !== daPageRun) return;
+
+    const now = Date.now();
+    results.forEach(({ course, result }) => {
+      if (result) renderDaResult(course.row, course.cells, result, authId, csrf, now);
+      else {
+        course.cells.due.textContent = "Unavailable";
+        course.cells.status.textContent = "-";
+        course.cells.dueDate.textContent = "Unavailable";
+      }
+    });
     sort();
-
-    // Calendar sync functionality and sorting text have been removed.
+  } catch (error) {
+    console.error("Unable to prepare Assignment Upload:", error);
+  } finally {
     da_upload = true;
-  } catch (err) {
-    // console.log(err);
   }
 };
 
 
-let sort_table = (n) => {
-  let table = document.getElementsByTagName("tbody")[0];
-  let i,
-    x,
-    y,
-    count = 0;
-  let switching = true;
-  let direction = "ascending";
+const DA_SORT_STORAGE_KEY = "vitDaSortStates";
+let daSortState = { column: null, direction: "ascending" };
 
-  while (switching) {
-    switching = false;
-    var rows = table.rows;
-
-    //Loop to go through all rows
-    for (i = 1; i < rows.length - 1; i++) {
-      var Switch = false;
-
-      // Fetch 2 elements that need to be compared
-      x = rows[i].getElementsByTagName("TD")[n];
-      y = rows[i + 1].getElementsByTagName("TD")[n];
-      let x_due, y_due;
-      if (n == 4) {
-        x_due = parseInt(x.children[0].innerHTML.split("(")[1]);
-        y_due = parseInt(y.children[0].innerHTML.split("(")[1]);
-        if (isNaN(x_due)) {
-          x_due = -1;
-        }
-        if (isNaN(y_due)) {
-          y_due = -1;
-        }
-      }
-      // Check the direction of order
-      if (direction == "ascending") {
-        // Check if 2 rows need to be switched
-        if (
-          x.innerHTML.toLowerCase() > y.innerHTML.toLowerCase() &&
-          [1, 2, 3, 5, 6, 7].includes(n)
-        ) {
-          // If yes, mark Switch as needed and break loop
-          Switch = true;
-          break;
-        } else if (
-          n == 0 &&
-          parseInt(x.innerHTML.toLowerCase()) >
-          parseInt(y.innerHTML.toLowerCase())
-        ) {
-          // If yes, mark Switch as needed and break loop
-          Switch = true;
-          break;
-        } else if (n == 4 && x_due > y_due) {
-          // If yes, mark Switch as needed and break loop
-          Switch = true;
-          break;
-        }
-      } else if (direction == "descending") {
-        // Check direction
-        if (
-          x.innerHTML.toLowerCase() < y.innerHTML.toLowerCase() &&
-          [1, 2, 3, 5, 6, 7].includes(n)
-        ) {
-          // If yes, mark Switch as needed and break loop
-          Switch = true;
-          break;
-        } else if (
-          n == 0 &&
-          parseInt(x.innerHTML.toLowerCase()) <
-          parseInt(y.innerHTML.toLowerCase())
-        ) {
-          // If yes, mark Switch as needed and break loop
-          Switch = true;
-          break;
-        } else if (n == 4 && x_due < y_due) {
-          // If yes, mark Switch as needed and break loop
-          Switch = true;
-          break;
-        }
-      }
-    }
-    if (Switch) {
-      // Function to switch rows and mark switch as completed
-      rows[i].parentNode.insertBefore(rows[i + 1], rows[i]);
-      switching = true;
-
-      // Increase count for each switch
-      count++;
-    } else {
-      // Run while loop again for descending order
-      if (count == 0 && direction == "ascending") {
-        direction = "descending";
-        switching = true;
-      }
-    }
-  }
+const getDaSortScope = () => {
+  const semester = document.getElementById("semesterSubId")?.value || "default";
+  return `${window.location.origin}:${window.location.pathname}:${semester}`;
 };
 
-let sort = () => {
-  let head_change = Array.from(
-    document.getElementsByClassName("tableHeader")[0].children
-  );
-  for (let i = 0; i < head_change.length - 1; i++) {
-    head_change[i].addEventListener("click", () => {
-      sort_table(i);
+const saveDaSortState = () => {
+  if (!chrome.storage?.local) return;
+  chrome.storage.local.get([DA_SORT_STORAGE_KEY], result => {
+    const states = result?.[DA_SORT_STORAGE_KEY] || {};
+    states[getDaSortScope()] = daSortState;
+    chrome.storage.local.set({ [DA_SORT_STORAGE_KEY]: states });
+  });
+};
+
+const readDaSortState = (callback) => {
+  if (!chrome.storage?.local) {
+    callback(null);
+    return;
+  }
+  chrome.storage.local.get([DA_SORT_STORAGE_KEY], result => {
+    callback(result?.[DA_SORT_STORAGE_KEY]?.[getDaSortScope()] || null);
+  });
+};
+
+const getSortValue = (cell, column) => {
+  const text = cell?.textContent?.trim().toLowerCase() || "";
+  const key = cell?.dataset?.vitSortKey || "";
+  if (column === 0) return Number.parseInt(text, 10) || 0;
+  if (key === "upcoming") {
+    const days = Number.parseInt(text.match(/\(([-\d]+)\s+days?\s+left\)/i)?.[1], 10);
+    return Number.isNaN(days) ? -1 : days;
+  }
+  if (key === "due-date" || key === "dueDate") return parseVtopDate(text) ?? -Infinity;
+  return text;
+};
+
+const sort_table = (column, direction = "ascending") => {
+  const table = getDaMainTable()?.tBodies?.[0];
+  if (!table) return;
+  const rows = Array.from(table.rows);
+  const headerRow = rows.find(row => row.classList.contains("tableHeader") || row.querySelector("th"));
+  const dataRows = (headerRow ? rows.filter(row => row !== headerRow) : rows)
+    .filter(row => row.classList.contains("tableContent"));
+  const multiplier = direction === "descending" ? -1 : 1;
+
+  dataRows.sort((left, right) => {
+    const leftValue = getSortValue(left.cells[column], column);
+    const rightValue = getSortValue(right.cells[column], column);
+    if (leftValue === rightValue) return 0;
+    if (typeof leftValue === "number" && typeof rightValue === "number") {
+      return (leftValue - rightValue) * multiplier;
+    }
+    return String(leftValue).localeCompare(String(rightValue), undefined, { numeric: true }) * multiplier;
+  });
+  dataRows.forEach(row => table.appendChild(row));
+};
+
+const sort = () => {
+  const header = getDaMainTable()?.querySelector("tr.tableHeader");
+  if (!header) return;
+  const headers = Array.from(header.cells);
+  headers.forEach((cell, index) => {
+    if (cell.dataset.vitSortSortable === "false" || cell.dataset.vitSortBound === "true") return;
+    cell.dataset.vitSortBound = "true";
+    cell.style.cursor = cell.dataset.vitSortSortable === "true" ? "pointer" : "default";
+    cell.addEventListener("click", () => {
+      const direction = daSortState.column === index && daSortState.direction === "ascending"
+        ? "descending"
+        : "ascending";
+      daSortState = { column: index, direction };
+      sort_table(index, direction);
+      saveDaSortState();
     });
-  }
+  });
+
+  readDaSortState(storedState => {
+    if (!storedState || !Number.isInteger(storedState.column)) return;
+    if (storedState.column < 0 || storedState.column >= headers.length) return;
+    if (headers[storedState.column].dataset.vitSortSortable === "false") return;
+    daSortState = {
+      column: storedState.column,
+      direction: storedState.direction === "descending" ? "descending" : "ascending",
+    };
+    sort_table(daSortState.column, daSortState.direction);
+  });
 };
 
 let openPdfViewer = (blobUrl) => {

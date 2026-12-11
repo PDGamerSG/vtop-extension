@@ -1,52 +1,38 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>VTop+</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css">
 </head>
-
-<body>
-
-  <!-- Hero -->
-  <div class="hero">
+<body class="popup-page">
+  <header class="hero">
     <div class="hero-title">VTop+</div>
-    <div class="hero-badge">v1.0</div>
+    <div class="hero-badge" id="extension-version"></div>
     <div class="hero-tagline">Superpowers for VTOP</div>
-  </div>
-  <!-- Footer -->
-  <div class="footer">
+  </header>
+  <main class="popup-content">
+    <section class="cgpa-summary" aria-labelledby="cgpa-heading">
+      <div class="section-heading">
+        <h1 id="cgpa-heading">Your CGPA</h1>
+        <button type="button" id="toggle-cgpa" class="text-button" aria-label="Hide CGPA" aria-pressed="false">Hide</button>
+      </div>
+      <div class="cgpa-value" id="cgpa-value" aria-live="polite">—</div>
+      <p id="cgpa-credits" class="muted"></p>
+      <p id="cgpa-status" class="muted" role="status">Syncing Student Grade History…</p>
+      <button type="button" id="refresh-cgpa" class="secondary-button">Refresh from VTOP</button>
+    </section>
+    <button type="button" id="open-calculator" class="primary-button">GPA Calculator <span aria-hidden="true">↗</span></button>
+    <p class="popup-help">Plan the GPA you need next semester to reach your target CGPA.</p>
+  </main>
+  <footer class="footer">
     <div class="footer-dev">Made with ❤️ by <strong>Pallab Das</strong></div>
-    <div class="footer-socials">
-      <a class="social-btn github" href="https://github.com/PDGamerSG" target="_blank" title="GitHub">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path>
-        </svg>
-      </a>
-      <a class="social-btn linkedin" href="https://www.linkedin.com/in/das-pallab/" target="_blank" title="LinkedIn">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"></path>
-          <rect x="2" y="9" width="4" height="12"></rect>
-          <circle cx="4" cy="4" r="2"></circle>
-        </svg>
-      </a>
-      <a class="social-btn instagram" href="https://www.instagram.com/pallabdas_pd/" target="_blank" title="Instagram">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
-          <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
-          <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
-        </svg>
-      </a>
-    </div>
-  </div>
-
-  <!-- Hidden auth buttons required by popup.js -->
-  <button id="login" class="auth-btn">Login</button>
-  <button id="logout" class="auth-btn">Logout</button>
-
+    <a class="github-link" href="https://github.com/PDGamerSG" target="_blank" rel="noopener noreferrer" aria-label="Pallab Das on GitHub">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg>
+      GitHub
+    </a>
+  </footer>
   <script src="../js/popup.js"></script>
 </body>
-
 </html>

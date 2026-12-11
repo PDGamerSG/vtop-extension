@@ -1,9 +1,21 @@
 let modify_marks_page = () => {
-    let other = false, colspan = 8;
+    if (!document.getElementById("vit-ext-mark-status-styles")) {
+        const style = document.createElement("style");
+        style.id = "vit-ext-mark-status-styles";
+        style.textContent = `
+            html body tr.vtop-mark-warning > td { background: #ffc7c7 !important; color: #7f1d1d !important; }
+            html body tr.vtop-mark-success > td { background: #ddf5c4 !important; color: #285116 !important; }
+            html[data-vtop-dark="true"] body tr.vtop-mark-warning > td { background: #702b32 !important; color: #ffe1e4 !important; }
+            html[data-vtop-dark="true"] body tr.vtop-mark-success > td { background: #24462d !important; color: #d9f8dd !important; }
+        `;
+        document.head.appendChild(style);
+    }
     let tables = document.querySelectorAll(".customTable-level1 > tbody"); // select all Tables
     let subject_header = Array.from(document.querySelectorAll(".tableContent"));
     let i = 0;
     for (let j = 0; j < tables.length; j++) {
+        if (tables[j].dataset.vtopMarksProcessed) { i += 2; continue; }
+        let other = false, colspan = 8;
         // To get the subject code
         let sub_header_row = subject_header[i].getElementsByTagName("td");
         let sub_type = sub_header_row[4].innerHTML;
@@ -31,14 +43,14 @@ let modify_marks_page = () => {
             let weightage_percent = content[4].replace(/[^0-9.]+/g, "");
             let scored = content[6].replace(/[^0-9.]+/g, "");
             let weightage_equi = content[7].replace(/[^0-9.]+/g, "");
-            let class_avg = content[8].replace(/[^0-9.]+/g, "");
+            let class_avg = (content[8] || "").replace(/[^0-9.]+/g, "");
 
             //converting string to float
-            tot_max_marks += parseFloat(max_marks);
-            tot_weightage_percent += parseFloat(weightage_percent);
-            tot_scored += parseFloat(scored);
-            tot_weightage_equi += parseFloat(weightage_equi);
-            tot_class_avg += parseFloat(class_avg);
+            tot_max_marks += parseFloat(max_marks) || 0;
+            tot_weightage_percent += parseFloat(weightage_percent) || 0;
+            tot_scored += parseFloat(scored) || 0;
+            tot_weightage_equi += parseFloat(weightage_equi) || 0;
+            tot_class_avg += parseFloat(class_avg) || 0;
         };
 
         //Add the row to display totals
@@ -81,7 +93,7 @@ let modify_marks_page = () => {
             if (tot_weightage_equi >= 34) {
                 pass_marks = 40;
                 tables[j].innerHTML += `
-                <tr class="tableContent-level1" style='background: rgb(170, 255, 0,0.6);'>
+                <tr class="tableContent-level1 vtop-mark-success">
                     <td colspan="${colspan}" style="text-align:center">You need only ${pass_marks} marks out of 100 in FAT to pass theory component 🥳</td>
                 </tr>
                 `;
@@ -89,8 +101,8 @@ let modify_marks_page = () => {
             else {
                 pass_marks = ((34 - tot_weightage_equi) * 2.5) + 40;
                 tables[j].innerHTML += `
-                <tr class="tableContent-level1" style='background: rgb(255,0,0,0.6);'>
-                    <td colspan="${colspan}" style="text-align:center"><b>Minimum marks required to clear this component is : ${pass_marks.toFixed(2)} in FAT<b></td>
+                <tr class="tableContent-level1 vtop-mark-warning">
+                    <td colspan="${colspan}" style="text-align:center"><b>Minimum marks required to clear this component is : ${pass_marks.toFixed(2)} in FAT</b></td>
                 </tr>
                 `;
             }
@@ -101,7 +113,7 @@ let modify_marks_page = () => {
             if (tot_weightage_equi >= 50) {
                 pass_marks = "You have fulfilled the criteria of passing the Lab Component 🥳";
                 tables[j].innerHTML += `
-                <tr class="tableContent-level1" style='background: rgb(170, 255, 0,0.6);'>
+                <tr class="tableContent-level1 vtop-mark-success">
                     <td colspan="${colspan}" style="text-align:center">${pass_marks}</td>
                 </tr>
                 `;
@@ -109,8 +121,8 @@ let modify_marks_page = () => {
             else {
                 pass_marks = 50 - tot_weightage_equi;
                 tables[j].innerHTML += `
-                <tr class="tableContent-level1" style='background: rgb(255,0,0,0.6);'>
-                    <td colspan="${colspan}" style="text-align:center"><b>Minimum marks required to clear this component is : ${pass_marks.toFixed(2)} in FAT<b></td>
+                <tr class="tableContent-level1 vtop-mark-warning">
+                    <td colspan="${colspan}" style="text-align:center"><b>Minimum marks required to clear this component is : ${pass_marks.toFixed(2)} in FAT</b></td>
                 </tr>
                 `;
             }
@@ -121,7 +133,7 @@ let modify_marks_page = () => {
             if (tot_weightage_equi >= 50) {
                 pass_marks = "You have fulfilled the criteria of passing the STS 🥳";
                 tables[j].innerHTML += `
-                <tr class="tableContent-level1" style='background: rgb(170, 255, 0,0.6);'>
+                <tr class="tableContent-level1 vtop-mark-success">
                     <td colspan="${colspan}" style="text-align:center">${pass_marks}</td>
                 </tr>
                 `;
@@ -129,12 +141,13 @@ let modify_marks_page = () => {
             else {
                 pass_marks = 50 - tot_weightage_equi;
                 tables[j].innerHTML += `
-                <tr class="tableContent-level1" style='background: rgb(255,0,0,0.6);'>
-                    <td colspan="${colspan}" style="text-align:center"><b>Minimum marks required to clear STS is : ${pass_marks.toFixed(2)} marks<b></td>
+                <tr class="tableContent-level1 vtop-mark-warning">
+                    <td colspan="${colspan}" style="text-align:center"><b>Minimum marks required to clear STS is : ${pass_marks.toFixed(2)} marks</b></td>
                 </tr>
                 `;
             }
         }
+        tables[j].dataset.vtopMarksProcessed = "true";
     };
 };
 chrome.runtime.onMessage.addListener((request) => {

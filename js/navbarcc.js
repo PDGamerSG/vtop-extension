@@ -6,6 +6,7 @@ let isDarkModeActiveCC = false;
 
 const applyDarkModeCC = () => {
   isDarkModeActiveCC = true;
+  document.documentElement.dataset.vtopDark = "true";
   DarkReader.enable({
     brightness: 100,
     contrast: 90,
@@ -38,6 +39,7 @@ const applyDarkModeCC = () => {
 
 const removeDarkModeCC = () => {
   isDarkModeActiveCC = false;
+  document.documentElement.dataset.vtopDark = "false";
   DarkReader.disable();
   const el = document.getElementById("vit-ext-dark-override");
   if (el) el.remove();
@@ -67,7 +69,7 @@ const updateDarkToggleIconCC = (isDark) => {
 
 // Apply dark mode on load if preference is set
 chrome.storage.sync.get(["vtopDarkMode"], (result) => {
-  if (result.vtopDarkMode) {
+  if (result.vtopDarkMode && window.location.hostname === "vtopcc.vit.ac.in") {
     applyDarkModeCC();
   }
 });
@@ -100,46 +102,7 @@ let nav_barcc = () => {
     span.style.webkitOverflowScrolling = "touch";
     span.style.scrollbarWidth = "none";
 
-    // Create nav links as buttons (CSP-safe, no javascript: URLs)
-    navItems.forEach(item => {
-      const link = document.createElement("button");
-      link.type = "button";
-      link.textContent = item.label;
-      link.dataset.loadUrl = item.url;
-      link.dataset.menuId = item.id;
-      Object.assign(link.style, {
-        color: "#fafafa",
-        borderStyle: "none",
-        background: "transparent",
-        textDecoration: "none",
-        marginLeft: "15px",
-        fontSize: "15px",
-        cursor: "pointer",
-        padding: "0",
-        outline: "none",
-      });
-
-      link.addEventListener("click", () => {
-        // Find the original VTOP sidebar menu item and click it
-        const original = document.getElementById(item.id)
-          || document.querySelector(`a[onclick*="${item.url}"]`);
-        if (original) {
-          // Strip inline handlers to avoid CSP violations
-          original.removeAttribute("onclick");
-          if (original.href && original.href.startsWith("javascript:")) {
-            original.removeAttribute("href");
-          }
-          original.dispatchEvent(new MouseEvent("click", {
-            view: window,
-            bubbles: true,
-            cancelable: true,
-            buttons: 1,
-          }));
-        }
-      });
-
-      span.appendChild(link);
-    });
+    VTopNavigation.installPins(span, navItems);
 
     // Dark mode toggle button
     const darkToggleBtn = document.createElement("button");
