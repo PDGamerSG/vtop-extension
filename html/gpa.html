@@ -13,15 +13,16 @@
       <span class="muted">Saved on this device</span>
     </header>
     <h1>Make a plan for your CGPA.</h1>
-    <p class="calculator-intro muted">Add your completed semester GPAs and set a target. See what you need next semester.</p>
+    <p class="calculator-intro muted">Your grades and credits load from VTOP. Set a target to see what you need next semester.</p>
     <form id="gpa-form" novalidate>
       <section class="calculator-section">
         <h2>1. Where you are now</h2>
         <label class="field-label" for="calculation-mode">Calculate using</label>
         <select id="calculation-mode">
+          <option value="vtop">Import from VTOP · automatic</option>
           <option value="equal">Semester GPAs · equal weight</option>
           <option value="credits">Semester GPAs + credits</option>
-          <option value="summary">Current CGPA + total credits</option>
+          <option value="summary">Current CGPA + total credits · manual</option>
         </select>
         <p id="mode-help" class="muted field-help">Quick estimate: each semester has equal weight. Use credits if semester credit loads differ.</p>
         <div id="semester-inputs">
@@ -33,8 +34,11 @@
             <label class="field-label" for="current-cgpa">Current CGPA<input id="current-cgpa" type="number" min="0" max="10" step="0.01" inputmode="decimal" placeholder="e.g. 8.50"></label>
             <label class="field-label" for="completed-credits">Credits registered so far<input id="completed-credits" type="number" min="0.01" max="1000" step="0.5" inputmode="decimal" placeholder="e.g. 80"></label>
           </div>
-          <button class="secondary-button" id="use-official" type="button" disabled>Use my VTOP CGPA</button>
-          <p id="official-status" class="muted field-help">Sync Student Grade History in the extension to import your official CGPA.</p>
+        </div>
+        <div class="grade-import">
+          <p id="official-status" class="muted field-help" role="status">Connecting to VTOP Grade History…</p>
+          <button class="secondary-button" id="refresh-grades" type="button">Refresh from VTOP</button>
+          <button class="text-button" id="use-official" type="button" hidden>Use imported grades</button>
         </div>
       </section>
       <section class="calculator-section">
@@ -57,7 +61,7 @@
         <p>With a 10 next semester <strong id="maximum-result"></strong></p>
       </div>
     </section>
-    <p class="calculator-note muted">Enter each semester’s GPA (SGPA), rather than the cumulative CGPA after each semester. Credit calculations assume all entered credits count toward CGPA; retakes and grade replacements may change VTOP’s final result.</p>
+    <p class="calculator-note muted">Automatic mode uses the final CGPA and Credits Registered in Student Grade History. In semester mode, enter each semester’s GPA (SGPA). Retakes and grade replacements may change VTOP’s final result.</p>
   </main>
   <script src="../js/gpa_model.js"></script>
   <script src="../js/gpa.js"></script>

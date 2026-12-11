@@ -235,27 +235,34 @@ const addSemesterFilter = () => {
 
   const filterBar = document.createElement("div");
   filterBar.id = FILTER_ID;
+  filterBar.dataset.vtopUi = "";
   filterBar._vitCourseSelect = courseSelect;
   let userInteracted = false;
   Object.assign(filterBar.style, {
     display: "flex",
     alignItems: "center",
-    gap: "6px",
+    gap: "12px 20px",
     padding: "8px 12px",
     margin: "8px 0 12px 0",
     borderRadius: "8px",
     flexWrap: "wrap",
   });
 
+  const semesterGroup = document.createElement("div");
+  semesterGroup.className = "vit-course-filter-group";
+  semesterGroup.setAttribute("role", "group");
+  semesterGroup.setAttribute("aria-label", "Semester");
+  filterBar.appendChild(semesterGroup);
+
   const label = document.createElement("span");
-  label.textContent = "Filter:";
+  label.textContent = "Semester:";
   Object.assign(label.style, {
     fontSize: "13px",
     fontWeight: "600",
     color: "#64748b",
-    marginRight: "4px",
+    margin: "0",
   });
-  filterBar.appendChild(label);
+  semesterGroup.appendChild(label);
 
   const buttons = [];
   let activeKey = lastActiveFilter;
@@ -271,6 +278,7 @@ const addSemesterFilter = () => {
     color: "#475569",
     transition: "all 200ms ease",
     lineHeight: "1.4",
+    height: "34px",
     letterSpacing: "0.01em",
   };
   const BTN_ACTIVE = {
@@ -314,7 +322,7 @@ const addSemesterFilter = () => {
       userInteracted = true;
       filterCourses(key, lastActiveYear);
     });
-    filterBar.appendChild(btn);
+    semesterGroup.appendChild(btn);
     buttons.push({ btn, key });
   };
 
@@ -329,7 +337,7 @@ const addSemesterFilter = () => {
     fontSize: "13px",
     fontWeight: "600",
     color: "#64748b",
-    marginLeft: "8px",
+    margin: "0",
   });
 
   const yearSelect = document.createElement("select");
@@ -344,6 +352,13 @@ const addSemesterFilter = () => {
     backgroundColor: "transparent",
     color: "#475569",
     lineHeight: "1.4",
+    height: "34px",
+    width: "auto",
+    minWidth: "132px",
+    maxWidth: "100%",
+    margin: "0",
+    flex: "0 1 auto",
+    boxSizing: "border-box",
   });
   const allYearsOption = document.createElement("option");
   allYearsOption.value = "all";
@@ -363,27 +378,42 @@ const addSemesterFilter = () => {
     filterCourses(lastActiveFilter, yearSelect.value);
   });
   // Pick the year first; the semester counts then reflect that year.
-  filterBar.insertBefore(yearSelect, filterBar.firstChild);
-  filterBar.insertBefore(yearLabel, yearSelect);
+  const yearGroup = document.createElement("div");
+  yearGroup.className = "vit-course-filter-group";
+  yearGroup.append(yearLabel, yearSelect);
+  filterBar.prepend(yearGroup);
   if (!document.getElementById("vit-ext-course-filter-styles")) {
     const style = document.createElement("style");
     style.id = "vit-ext-course-filter-styles";
     style.textContent = `
+      #vit-ext-semester-filter .vit-course-filter-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      #vit-ext-semester-filter label { display: inline-block; flex: 0 0 auto; }
+      #vit-ext-semester-filter select { vertical-align: middle; }
+      #vit-ext-semester-filter select option { background: #fff; color: #334155; }
       #vit-ext-semester-filter :focus-visible { outline: 2px solid #3b82f6 !important; outline-offset: 3px; }
       html[data-vtop-dark=true] #vit-ext-semester-filter button[aria-pressed=true] { background: #1d4ed8 !important; color: #fff !important; }
       html[data-vtop-dark=true] #vit-ext-semester-filter button[aria-pressed=false] { color: #d5deec !important; border-color: #525966 !important; }
+      html[data-vtop-dark=true] #vit-ext-semester-filter select,
+      html[data-vtop-dark=true] #vit-ext-semester-filter select option { background: #1c2026 !important; color: #d5deec !important; border-color: #525966 !important; }
+      @media (max-width: 600px) {
+        #vit-ext-semester-filter { padding: 8px 0 !important; }
+        #vit-ext-semester-filter .vit-course-filter-actions { margin-left: 0 !important; }
+      }
     `;
     document.head.appendChild(style);
   }
 
   const badge = document.createElement("span");
   Object.assign(badge.style, {
-    marginLeft: "auto",
     fontSize: "11px",
     color: "#94a3b8",
     fontWeight: "500",
   });
-  filterBar.appendChild(badge);
+  const actions = document.createElement("div");
+  actions.className = "vit-course-filter-group vit-course-filter-actions";
+  actions.style.marginLeft = "auto";
+  actions.appendChild(badge);
+  filterBar.appendChild(actions);
 
   // Hide Detail toggle button — placed to the right of the badge
   const hideDetailBtn = document.createElement("button");
@@ -402,8 +432,8 @@ const addSemesterFilter = () => {
     color: "#475569",
     transition: "all 200ms ease",
     lineHeight: "1.4",
+    height: "34px",
     letterSpacing: "0.01em",
-    marginLeft: "6px",
   });
   hideDetailBtn.addEventListener("mouseenter", () => {
     hideDetailBtn.style.backgroundColor = "#f1f5f9";
@@ -432,7 +462,7 @@ const addSemesterFilter = () => {
     hideDetailBtn.textContent = nowHidden ? "Hide Detail ▲" : "Show Detail ▼";
     if (chrome.storage?.sync) chrome.storage.sync.set({ vitDetailHidden: !nowHidden });
   });
-  filterBar.appendChild(hideDetailBtn);
+  actions.appendChild(hideDetailBtn);
 
   const filterCourses = (key, yearKey, persist = true) => {
     const selectedValue = courseSelect.value || lastSelectedCourse;
@@ -570,9 +600,8 @@ chrome.runtime.onMessage.addListener((request) => {
 // It also re-applies the stored Detail hidden state whenever #courseAccordion is inserted
 // (i.e. after the user selects a course and VTOP loads the Detail fieldset via AJAX).
 (() => {
-  let filterDebounce = null;
-  let accordionSeen = false;
-  const coursePageObserver = new MutationObserver(() => {
+  let previousAccordion = null;
+  VTopDOM.watch("#courseId, #courseAccordion, .dataTables_length, .dt-length, select[name$='_length']", () => {
     applyCourseMaterialsPageLength();
     const courseSelect = document.getElementById("courseId");
     let filterExists = document.getElementById("vit-ext-semester-filter");
@@ -581,15 +610,14 @@ chrome.runtime.onMessage.addListener((request) => {
       filterExists = null;
     }
     if (courseSelect && !filterExists) {
-      if (filterDebounce) clearTimeout(filterDebounce);
-      filterDebounce = setTimeout(() => addSemesterFilter(), 300);
+      addSemesterFilter();
     }
 
     // Each time #courseAccordion freshly appears, re-apply the persisted hidden state
     const accordion = document.getElementById("courseAccordion");
     if (accordion) {
-      if (!accordionSeen) {
-        accordionSeen = true;
+      if (accordion !== previousAccordion) {
+        previousAccordion = accordion;
         chrome.storage.sync.get(["vitDetailHidden"], (result) => {
           if (result.vitDetailHidden) {
             const detailFieldset = accordion.closest("fieldset");
@@ -601,17 +629,9 @@ chrome.runtime.onMessage.addListener((request) => {
       }
     } else {
       // Accordion was removed (course page reset / new course loading) — allow re-trigger
-      accordionSeen = false;
+      previousAccordion = null;
     }
   });
-  coursePageObserver.observe(document.body, { childList: true, subtree: true });
-  addSemesterFilter();
-  // The page may already have finished initializing DataTables before the
-  // content script is attached, so handle that case as well as later AJAX DOM
-  // updates.
-  applyCourseMaterialsPageLength();
-  setTimeout(applyCourseMaterialsPageLength, 250);
-  setTimeout(applyCourseMaterialsPageLength, 1000);
 })();
 
 // ── Intercept .download-btn[data-fileid] clicks — fetch file ourselves ──

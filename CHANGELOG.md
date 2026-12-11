@@ -4,6 +4,24 @@ All notable changes to VTop+ are documented here.
 
 ---
 
+## [1.3.0] - 2026-11-15
+
+### Added
+- Automatic GPA-calculator import from the official Grade History CGPA and registered-credit summary, with a 15-minute cache, refresh, and saved-data fallback.
+- Saved horizontal and vertical timetable layouts, plus complete PNG export in either layout and theme without an image-capture dependency.
+- Sortable exam headers for all displayed columns, with ascending/descending order, chronological dates and times, natural slot/seat order, and keyboard controls.
+
+### Fixed
+- Course Page year dropdown and semester buttons share a consistent height and wrap in separate labeled groups on small screens.
+- Timetable venue names retain hyphens and active weekend classes remain visible.
+- Calculator import keeps the originating VTOP tab and prefers the current browser window when opened directly.
+
+### Performance
+- One shared observer replaces seven observers across grades, timetable, course controls, exams, dashboard, and assignment details; checks are limited to changed page sections.
+- Repeated updates are coalesced, extension-rendered controls are ignored, calculator writes are debounced, and PNG rendering runs only on demand.
+
+---
+
 ## [1.2.0] - 2026-11-15
 
 ### Added

@@ -501,30 +501,7 @@
         }
     });
 
-    // ── Persistent observer: watches for dashboard elements appearing ──
-    // This NEVER disconnects, so it catches SPA navigation back to dashboard
-    let debounceTimer = null;
-    const persistentObserver = new MutationObserver(() => {
-        // If marker exists, dashboard is already customized — do nothing
-        if (document.getElementById(MARKER_ID)) return;
-
-        // Check if dashboard-specific elements are in the DOM
-        const hasDashboard = document.getElementById("edu-status") ||
-            document.getElementById("course-data") ||
-            document.getElementById("last-five-feedbacks") ||
-            document.getElementById("proctor-message") ||
-            document.getElementById("digital-assignments");
-
-        if (hasDashboard) {
-            if (debounceTimer) clearTimeout(debounceTimer);
-            debounceTimer = setTimeout(() => {
-                // Double-check marker hasn't been set in the meantime
-                if (!document.getElementById(MARKER_ID)) {
-                    try { customizeDashboard(); } catch (_) { }
-                }
-            }, 200);
-        }
+    VTopDOM.watch("#edu-status, #course-data, #last-five-feedbacks, #proctor-message, #digital-assignments", () => {
+        if (!document.getElementById(MARKER_ID)) customizeDashboard();
     });
-
-    persistentObserver.observe(document.body, { childList: true, subtree: true });
 })();

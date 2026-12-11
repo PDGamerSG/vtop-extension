@@ -631,10 +631,8 @@ chrome.runtime.onMessage.addListener((request) => {
 
 // A MutationObserver to handle dynamically loaded DA Detail Pages
 // because the navigation inside DA happens via AJAX without a full page reload or extension message.
-let daDetailObserver = new MutationObserver(() => {
+VTopDOM.watch("#downloadStudentDAForm, button#downloadStudentDA", () => {
   if (document.getElementById("downloadStudentDAForm")) {
     da_detail_page();
   }
 });
-
-daDetailObserver.observe(document.body, { childList: true, subtree: true });

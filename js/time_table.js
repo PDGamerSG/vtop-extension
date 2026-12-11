@@ -8,9 +8,13 @@
 	if (document.getElementById("vit-ext-timetable")) return;
 
 	// ── 1. Parse the registration table for course details ──────────────
+	const registrationBody = () => [...document.querySelectorAll("table")]
+		.filter(table => table.id !== "timeTableStyle" && !table.closest("[data-vtop-ui]"))
+		.find(table => [...table.rows].some(row => row.cells.length >= 9 && /^[A-Z]\w{2,}\s*-\s*\S/i.test(row.cells[2]?.textContent.trim() || "")))?.tBodies[0];
+
 	const parseCourseDetails = () => {
 		const courses = {}; // keyed by course code, e.g. "ISWE205L"
-		const tbody = document.querySelector("tbody");
+		const tbody = registrationBody();
 		if (!tbody) return courses;
 
 		const rows = tbody.querySelectorAll("tr");
@@ -34,7 +38,7 @@
 			// Parse slot/venue: "A1+TA1 - \nSJT109" or "L37+L38 - \nSJTG18"
 			const svParts = slotVenueCell.replace(/[\r\n]+/g, " ").split("-");
 			const slotStr = (svParts[0] || "").trim();
-			const venue = (svParts[1] || "").trim();
+			const venue = svParts.slice(1).join("-").trim();
 
 			courses[code] = { code, title, venue, slots: slotStr };
 		}
@@ -103,7 +107,7 @@
 						const slot = parts[0]?.trim() || "";
 						const code = parts[1]?.trim() || "";
 						const classType = parts[2]?.trim() || ""; // TH, LO, SS
-						const venue = parts[3]?.trim() || "";
+						const venue = parts.slice(3, -1).join("-").trim() || parts[3]?.trim() || "";
 
 						const courseInfo = courseMap[code];
 						const title = courseInfo?.title || code;
@@ -170,322 +174,206 @@
 		{ label: "19:01–19:50", type: "theory", idx: 13 },
 	];
 
-	// ── 4. Render the beautiful timetable ───────────────────────────────
-	const renderTimetable = (schedule) => {
-		const activeDays = ["MON", "TUE", "WED", "THU", "FRI"];
-		// Check if SAT has any classes
-		if (schedule["SAT"]) {
-			const satTheory = (schedule["SAT"].theory || []).some(c => c !== null);
-			const satLab = (schedule["SAT"].lab || []).some(c => c !== null);
-			if (satTheory || satLab) activeDays.push("SAT");
-		}
+	const palette = (dark) => dark
+		? { page: "#161a20", surface: "#1c222b", text: "#e5edf7", muted: "#b1bfd1", border: "#394454", theory: "#182e43", lab: "#3b242b", soft: "#1c342b", empty: "#161a20" }
+		: { page: "#ffffff", surface: "#f1f5f9", text: "#1e293b", muted: "#52647a", border: "#dce4ee", theory: "#eff6ff", lab: "#fff1f2", soft: "#f0fdf4", empty: "#ffffff" };
 
-		// Detect schedule type
-		let hasMorning = false, hasEvening = false;
-		for (const day of activeDays) {
-			const ds = schedule[day];
-			if (!ds) continue;
-			// Morning: theory indices 0-4 or lab indices 0-5
-			if ((ds.theory || []).slice(0, 5).some(c => c !== null)) hasMorning = true;
-			if ((ds.lab || []).slice(0, 6).some(c => c !== null)) hasMorning = true;
-			// Evening: theory indices 7-13 or lab indices 7-12
-			if ((ds.theory || []).slice(7, 14).some(c => c !== null)) hasEvening = true;
-			if ((ds.lab || []).slice(7, 13).some(c => c !== null)) hasEvening = true;
-		}
-		const scheduleType = hasMorning && hasEvening ? "Full Day" : hasMorning ? "Morning Batch" : hasEvening ? "Evening Batch" : "";
-
-		const dayLabels = {
-			MON: "Monday", TUE: "Tuesday", WED: "Wednesday",
-			THU: "Thursday", FRI: "Friday", SAT: "Saturday",
+	// Draw directly from the displayed schedule model. No DOM screenshot library,
+	// remote fonts, or image processing runs until the user requests a PNG.
+	const timetableImage = async (model, layout, subtitle) => {
+		const canvas = document.createElement("canvas");
+		const ctx = canvas.getContext("2d");
+		if (!ctx) throw new Error("Image export is unavailable in this browser.");
+		const colors = palette(document.documentElement.dataset.vtopDark === "true");
+		const widths = model[0].map((cell, index) => index === 0 ? 116 : cell.kind === "lunch" ? 76 : 184);
+		const font = "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+		const wrap = (text, width, size, weight) => {
+			ctx.font = `${weight} ${size}px ${font}`;
+			const lines = [];
+			let line = "";
+			for (const word of String(text).split(/\s+/).filter(Boolean)) {
+				if (line && ctx.measureText(`${line} ${word}`).width > width) { lines.push(line); line = ""; }
+				let rest = word;
+				while (ctx.measureText(rest).width > width && rest.length > 1) {
+					let split = rest.length - 1;
+					while (split > 1 && ctx.measureText(rest.slice(0, split)).width > width) split--;
+					lines.push(rest.slice(0, split)); rest = rest.slice(split);
+				}
+				line = line ? `${line} ${rest}` : rest;
+			}
+			if (line) lines.push(line);
+			return lines;
 		};
+		const rows = model.map(row => row.map((cell, index) => ({
+			...cell, titleLines: wrap(cell.title, widths[index] - 22, 13, 600),
+			metaLines: wrap(cell.meta || "", widths[index] - 22, 11, 400),
+		})));
+		const heights = rows.map(row => Math.max(56, ...row.map(cell => 22 + cell.titleLines.length * 18 + cell.metaLines.length * 15 + (cell.badge ? 20 : 0))));
+		const width = widths.reduce((sum, value) => sum + value, 48);
+		const height = heights.reduce((sum, value) => sum + value, 136);
+		const scale = Math.min(2, 6000 / width, Math.sqrt(12000000 / (width * height)));
+		canvas.width = Math.ceil(width * scale); canvas.height = Math.ceil(height * scale);
+		ctx.scale(scale, scale);
+		ctx.fillStyle = colors.page; ctx.fillRect(0, 0, width, height);
+		ctx.fillStyle = colors.text; ctx.font = `700 23px ${font}`; ctx.fillText("Weekly Schedule", 24, 38);
+		ctx.fillStyle = colors.muted; ctx.font = `400 12px ${font}`;
+		ctx.fillText(`VTop+ · ${layout === "horizontal" ? "Horizontal" : "Vertical"} view${subtitle ? ` · ${subtitle}` : ""}`, 24, 62);
+		let y = 82;
+		for (let r = 0; r < rows.length; r++) {
+			let x = 24;
+			for (let c = 0; c < rows[r].length; c++) {
+				const cell = rows[r][c];
+				ctx.fillStyle = cell.kind === "header" || cell.kind === "label" || cell.kind === "lunch"
+					? colors.surface : colors[cell.kind] || colors.empty;
+				ctx.fillRect(x, y, widths[c], heights[r]);
+				ctx.strokeStyle = colors.border; ctx.lineWidth = 1; ctx.strokeRect(x, y, widths[c], heights[r]);
+				let textY = y + 24;
+				ctx.fillStyle = colors.text; ctx.font = `600 13px ${font}`;
+				for (const line of cell.titleLines) { ctx.fillText(line, x + 11, textY); textY += 18; }
+				ctx.fillStyle = colors.muted; ctx.font = `400 11px ${font}`;
+				for (const line of cell.metaLines) { ctx.fillText(line, x + 11, textY); textY += 15; }
+				if (cell.badge) { ctx.font = `600 10px ${font}`; ctx.fillText(cell.badge, x + 11, textY + 3); }
+				x += widths[c];
+			}
+			y += heights[r];
+		}
+		ctx.fillStyle = colors.muted; ctx.font = `400 11px ${font}`;
+		ctx.fillText("Theory · Lab · Soft skill   |   Generated by VTop+", 24, y + 28);
+		try {
+			return await new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("Could not create the timetable image.")), "image/png"));
+		} finally { canvas.width = canvas.height = 1; }
+	};
 
-		// Create container
-		const container = document.createElement("div");
-		container.id = "vit-ext-timetable";
+	const renderTimetable = (schedule) => {
+		const dayLabels = { MON: "Monday", TUE: "Tuesday", WED: "Wednesday", THU: "Thursday", FRI: "Friday", SAT: "Saturday", SUN: "Sunday" };
+		const activeDays = Object.keys(dayLabels).filter(day => ["MON", "TUE", "WED", "THU", "FRI"].includes(day) ||
+			Object.values(schedule[day] || {}).some(slots => slots.some(Boolean)));
+		const getCourse = (row, day) => {
+			const ds = schedule[day];
+			if (!ds) return null;
+			return row.type === "theory" ? ds.theory[row.idx] || null : row.type === "lab" ? ds.lab[row.idxA] || ds.lab[row.idxB] || null : null;
+		};
+		const visibleRows = ALL_TIME_ROWS.filter(row => row.type === "lunch" || activeDays.some(day => getCourse(row, day)));
+		const morning = activeDays.some(day => (schedule[day]?.theory || []).slice(0, 5).some(Boolean) || (schedule[day]?.lab || []).slice(0, 6).some(Boolean));
+		const evening = activeDays.some(day => (schedule[day]?.theory || []).slice(7).some(Boolean) || (schedule[day]?.lab || []).slice(7).some(Boolean));
+		const scheduleType = morning && evening ? "Full Day" : morning ? "Morning Batch" : evening ? "Evening Batch" : "";
+		const cellFor = (row, day) => {
+			if (row.type === "lunch") return { title: "", kind: "lunch" };
+			const course = getCourse(row, day);
+			if (!course) return { title: "—", kind: "empty" };
+			return { title: course.title, meta: [course.code, course.venue].filter(Boolean).join(" · "),
+				badge: course.isLab ? "LAB" : course.classType === "SS" ? "SOFT SKILL" : "THEORY",
+				kind: course.isLab ? "lab" : course.classType === "SS" ? "soft" : "theory" };
+		};
+		const modelFor = (layout) => layout === "horizontal"
+			? [[{ title: "Day", kind: "header" }, ...visibleRows.map(row => ({ title: row.label, kind: row.type === "lunch" ? "lunch" : "header" }))],
+				...activeDays.map(day => [{ title: dayLabels[day], kind: "label" }, ...visibleRows.map(row => cellFor(row, day))])]
+			: [[{ title: "Time", kind: "header" }, ...activeDays.map(day => ({ title: dayLabels[day], kind: "header" }))],
+				...visibleRows.map(row => [{ title: row.label, kind: row.type === "lunch" ? "lunch" : "label" }, ...activeDays.map(day => cellFor(row, day))])];
 
-		// Inject styles
+		const container = document.createElement("section");
+		container.id = "vit-ext-timetable"; container.dataset.vtopUi = "";
 		const style = document.createElement("style");
 		style.textContent = `
-      #vit-ext-timetable {
-        margin: 16px 0;
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      }
-      #vit-ext-timetable .tt-title {
-        font-size: 18px;
-        font-weight: 600;
-        color: #1e293b;
-        margin-bottom: 12px;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-      #vit-ext-timetable .tt-title span {
-        font-size: 13px;
-        font-weight: 400;
-        color: #64748b;
-      }
-      #vit-ext-timetable table {
-        width: 100%;
-        border-collapse: collapse;
-        table-layout: fixed;
-        background: #fff;
-        border: 1px solid #e2e8f0;
-        border-radius: 8px;
-        overflow: hidden;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.06);
-      }
-      #vit-ext-timetable th {
-        background: #f8fafc;
-        color: #334155;
-        font-weight: 600;
-        font-size: 12px;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        padding: 10px 6px;
-        border-bottom: 2px solid #e2e8f0;
-        border-right: 1px solid #e2e8f0;
-        text-align: center;
-      }
-      #vit-ext-timetable th:first-child {
-        width: 100px;
-      }
-      #vit-ext-timetable td {
-        padding: 6px 5px;
-        border-bottom: 1px solid #f1f5f9;
-        border-right: 1px solid #f1f5f9;
-        text-align: center;
-        vertical-align: middle;
-        font-size: 11px;
-        min-height: 48px;
-        transition: background 0.15s;
-      }
-      #vit-ext-timetable td:first-child {
-        background: #f8fafc;
-        color: #475569;
-        font-weight: 600;
-        font-size: 11px;
-        border-right: 1px solid #e2e8f0;
-        white-space: nowrap;
-      }
-      #vit-ext-timetable td.has-class {
-        background: #ffffff;
-      }
-      #vit-ext-timetable td.has-class:hover {
-        background: #f0f9ff;
-      }
-      #vit-ext-timetable td.is-lab {
-        background: #fef2f2;
-      }
-      #vit-ext-timetable td.is-lab:hover {
-        background: #fee2e2;
-      }
-      #vit-ext-timetable td.is-lunch {
-        background: #f8fafc;
-        color: #94a3b8;
-        font-weight: 500;
-        font-style: italic;
-        font-size: 11px;
-        border-bottom: 1px solid #e2e8f0;
-      }
-      #vit-ext-timetable td.empty-cell {
-        color: #cbd5e1;
-      }
-      #vit-ext-timetable .course-name {
-        font-weight: 600;
-        color: #1e293b;
-        font-size: 11px;
-        line-height: 1.3;
-        margin-bottom: 2px;
-      }
-      #vit-ext-timetable .course-venue {
-        color: #64748b;
-        font-size: 10px;
-        font-weight: 500;
-      }
-      #vit-ext-timetable .course-type {
-        display: inline-block;
-        font-size: 9px;
-        font-weight: 600;
-        padding: 1px 5px;
-        border-radius: 3px;
-        margin-top: 2px;
-      }
-      #vit-ext-timetable .type-theory {
-        background: #e0f2fe;
-        color: #0369a1;
-      }
-      #vit-ext-timetable .type-lab {
-        background: #fee2e2;
-        color: #b91c1c;
-      }
-      #vit-ext-timetable .type-soft {
-        background: #f0fdf4;
-        color: #15803d;
-      }
-      #vit-ext-timetable .legend {
-        display: flex;
-        gap: 16px;
-        margin-top: 10px;
-        font-size: 11px;
-        color: #64748b;
-        flex-wrap: wrap;
-      }
-      #vit-ext-timetable .legend-item {
-        display: flex;
-        align-items: center;
-        gap: 5px;
-      }
-      #vit-ext-timetable .legend-dot {
-        width: 10px;
-        height: 10px;
-        border-radius: 2px;
-      }
-      @media (max-width: 700px) {
-        #vit-ext-timetable { overflow-x: auto; }
-        #vit-ext-timetable table { min-width: 480px; }
-        #vit-ext-timetable th:first-child { width: 70px; }
-      }
-    `;
+			#vit-ext-timetable { --tt-bg: #fff; --tt-surface: #f1f5f9; --tt-text: #1e293b; --tt-muted: #52647a; --tt-border: #dce4ee; --tt-theory: #eff6ff; --tt-lab: #fff1f2; --tt-soft: #f0fdf4; margin: 20px 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: var(--tt-text); }
+			#vit-ext-timetable .tt-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+			#vit-ext-timetable .tt-title { font-size: 18px; font-weight: 600; margin: 0; }
+			#vit-ext-timetable .tt-batch { font-size: 12px; font-weight: 400; color: var(--tt-muted); margin-left: 8px; }
+			#vit-ext-timetable .tt-actions, #vit-ext-timetable .tt-layout { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+			#vit-ext-timetable button { border: 1px solid var(--tt-border); border-radius: 6px; background: var(--tt-bg); color: var(--tt-text); padding: 7px 12px; min-height: 34px; font-family: inherit; font-size: 12px; font-weight: 500; line-height: 1.4; cursor: pointer; }
+			#vit-ext-timetable button[aria-pressed=true] { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+			#vit-ext-timetable button:disabled { opacity: .6; cursor: wait; }
+			#vit-ext-timetable button:focus-visible, #vit-ext-timetable .tt-scroll:focus-visible { outline: 2px solid #3b82f6; outline-offset: 3px; }
+			#vit-ext-timetable .tt-scroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--tt-border); border-radius: 8px; }
+			#vit-ext-timetable .tt-table { width: 100%; table-layout: fixed; border-collapse: collapse; background: var(--tt-bg); }
+			#vit-ext-timetable .tt-table th, #vit-ext-timetable .tt-table td { padding: 10px 8px; border: 1px solid var(--tt-border); text-align: center; vertical-align: middle; font-size: 11px; overflow-wrap: anywhere; }
+			#vit-ext-timetable .tt-table th { font-weight: 600; background: var(--tt-surface); color: var(--tt-muted); }
+			#vit-ext-timetable .tt-table .tt-theory { background: var(--tt-theory); }
+			#vit-ext-timetable .tt-table .tt-lab { background: var(--tt-lab); }
+			#vit-ext-timetable .tt-table .tt-soft { background: var(--tt-soft); }
+			#vit-ext-timetable .tt-table .tt-lunch { background: var(--tt-surface); color: var(--tt-muted); font-style: italic; }
+			#vit-ext-timetable .tt-empty { color: var(--tt-muted); }
+			#vit-ext-timetable .course-name { font-size: 12px; font-weight: 600; line-height: 1.4; }
+			#vit-ext-timetable .course-venue { font-size: 10px; color: var(--tt-muted); margin-top: 4px; }
+			#vit-ext-timetable .course-type { display: inline-block; margin-top: 5px; font-size: 9px; font-weight: 600; color: var(--tt-muted); }
+			#vit-ext-timetable .tt-status { margin-top: 8px; color: var(--tt-muted); font-size: 12px; }
+			html[data-vtop-dark=true] #vit-ext-timetable { --tt-bg: #161a20; --tt-surface: #1c222b; --tt-text: #e5edf7; --tt-muted: #b1bfd1; --tt-border: #394454; --tt-theory: #182e43; --tt-lab: #3b242b; --tt-soft: #1c342b; }
+			html[data-vtop-dark=true] #vit-ext-timetable .tt-table th { background: var(--tt-surface) !important; color: var(--tt-muted) !important; border-color: var(--tt-border) !important; }
+			html[data-vtop-dark=true] #vit-ext-timetable .tt-table td { color: var(--tt-text) !important; border-color: var(--tt-border) !important; }
+			html[data-vtop-dark=true] #vit-ext-timetable button[aria-pressed=true] { background: #1d4ed8 !important; color: #fff !important; }
+		`;
 		container.appendChild(style);
-
-		// Title
-		const title = document.createElement("div");
-		title.className = "tt-title";
-		title.textContent = "📅 Weekly Schedule";
-		const subtitle = document.createElement("span");
-		subtitle.textContent = scheduleType ? `(${scheduleType} · Enhanced View)` : "(Enhanced View)";
-		title.appendChild(subtitle);
-		container.appendChild(title);
-
-		// Build table
-		const table = document.createElement("table");
-
-		// Header row
-		const thead = document.createElement("thead");
-		const headerRow = document.createElement("tr");
-
-		const timeHeader = document.createElement("th");
-		timeHeader.textContent = "Time";
-		headerRow.appendChild(timeHeader);
-
-		for (const day of activeDays) {
-			const th = document.createElement("th");
-			th.textContent = dayLabels[day];
-			headerRow.appendChild(th);
-		}
-		thead.appendChild(headerRow);
-		table.appendChild(thead);
-
-		// Filter to only rows that have content in at least one active day
-		// (always keep the lunch row)
-		const getCourseForRow = (row, ds) => {
-			if (!ds) return null;
-			if (row.type === "theory") return ds.theory[row.idx] || null;
-			if (row.type === "lab")    return ds.lab[row.idxA] || ds.lab[row.idxB] || null;
-			return null;
-		};
-
-		const visibleRows = ALL_TIME_ROWS.filter(row => {
-			if (row.type === "lunch") return true;
-			return activeDays.some(day => getCourseForRow(row, schedule[day]) !== null);
+		const toolbar = document.createElement("div"); toolbar.className = "tt-toolbar";
+		const title = document.createElement("h2"); title.className = "tt-title"; title.textContent = "Weekly Schedule";
+		if (scheduleType) { const batch = document.createElement("span"); batch.className = "tt-batch"; batch.textContent = scheduleType; title.appendChild(batch); }
+		const actions = document.createElement("div"); actions.className = "tt-actions";
+		const toggle = document.createElement("div"); toggle.className = "tt-layout";
+		toggle.setAttribute("role", "group"); toggle.setAttribute("aria-label", "Timetable orientation");
+		const buttons = ["vertical", "horizontal"].map(value => {
+			const button = document.createElement("button"); button.type = "button"; button.dataset.layout = value;
+			button.textContent = value === "vertical" ? "Vertical" : "Horizontal";
+			button.title = value === "vertical" ? "Days across, times down" : "Times across, days down";
+			toggle.appendChild(button); return button;
 		});
-
-		// Body
-		const tbody = document.createElement("tbody");
-
-		for (const timeRow of visibleRows) {
-			const tr = document.createElement("tr");
-
-			// Time label cell
-			const tdTime = document.createElement("td");
-			tdTime.textContent = timeRow.label;
-			if (timeRow.type === "lunch") tdTime.className = "is-lunch";
-			tr.appendChild(tdTime);
-
-			if (timeRow.type === "lunch") {
-				for (const day of activeDays) {
-					const td = document.createElement("td");
-					td.className = "is-lunch";
+		const download = document.createElement("button"); download.type = "button"; download.textContent = "Download PNG";
+		actions.append(toggle, download); toolbar.append(title, actions); container.appendChild(toolbar);
+		const scroll = document.createElement("div"); scroll.className = "tt-scroll"; scroll.tabIndex = 0;
+		scroll.setAttribute("role", "region"); scroll.setAttribute("aria-label", "Weekly timetable; scroll horizontally to see all columns");
+		container.appendChild(scroll);
+		const status = document.createElement("p"); status.className = "tt-status"; status.setAttribute("role", "status"); container.appendChild(status);
+		let layout = "vertical", userChanged = false, model;
+		const showLayout = (value) => {
+			layout = value; model = modelFor(value); container.dataset.layout = value;
+			buttons.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.layout === value)));
+			const table = document.createElement("table"); table.className = "tt-table";
+			table.style.minWidth = `${value === "horizontal" ? model[0].length * 154 : 100 + activeDays.length * 130}px`;
+			const head = document.createElement("thead"), body = document.createElement("tbody");
+			model.forEach((row, r) => {
+				const tr = document.createElement("tr");
+				row.forEach((cell, c) => {
+					const td = document.createElement(r === 0 || c === 0 ? "th" : "td");
+					if (td.tagName === "TH") td.scope = r === 0 ? "col" : "row";
+					td.className = `tt-${cell.kind}`;
+					const name = document.createElement("div"); name.className = "course-name"; name.textContent = cell.title; td.appendChild(name);
+					if (cell.meta) { const meta = document.createElement("div"); meta.className = "course-venue"; meta.textContent = cell.meta; td.appendChild(meta); }
+					if (cell.badge) { const badge = document.createElement("span"); badge.className = "course-type"; badge.textContent = cell.badge; td.appendChild(badge); }
 					tr.appendChild(td);
-				}
-				tbody.appendChild(tr);
-				continue;
-			}
-
-			for (const day of activeDays) {
-				const td = document.createElement("td");
-				const ds = schedule[day];
-				const courseInfo = getCourseForRow(timeRow, ds);
-
-				if (courseInfo) {
-					const isLab = courseInfo.isLab;
-					td.className = isLab ? "has-class is-lab" : "has-class";
-
-					const nameDiv = document.createElement("div");
-					nameDiv.className = "course-name";
-					nameDiv.textContent = courseInfo.title;
-					td.appendChild(nameDiv);
-
-					const venueDiv = document.createElement("div");
-					venueDiv.className = "course-venue";
-					venueDiv.textContent = courseInfo.venue;
-					td.appendChild(venueDiv);
-
-					const typeSpan = document.createElement("span");
-					typeSpan.className = "course-type";
-					if (courseInfo.classType === "LO") {
-						typeSpan.classList.add("type-lab");
-						typeSpan.textContent = "LAB";
-					} else if (courseInfo.classType === "SS") {
-						typeSpan.classList.add("type-soft");
-						typeSpan.textContent = "SOFT";
-					} else {
-						typeSpan.classList.add("type-theory");
-						typeSpan.textContent = "THEORY";
-					}
-					td.appendChild(typeSpan);
-				} else {
-					td.className = "empty-cell";
-					td.textContent = "—";
-				}
-
-				tr.appendChild(td);
-			}
-			tbody.appendChild(tr);
-		}
-
-		table.appendChild(tbody);
-		container.appendChild(table);
-
-		// Legend
-		const legend = document.createElement("div");
-		legend.className = "legend";
-		const items = [
-			{ color: "#e0f2fe", label: "Theory" },
-			{ color: "#fee2e2", label: "Lab" },
-			{ color: "#f0fdf4", label: "Soft Skill" },
-		];
-		for (const item of items) {
-			const el = document.createElement("div");
-			el.className = "legend-item";
-			const dot = document.createElement("div");
-			dot.className = "legend-dot";
-			dot.style.background = item.color;
-			dot.style.border = "1px solid #e2e8f0";
-			el.appendChild(dot);
-			const lbl = document.createElement("span");
-			lbl.textContent = item.label;
-			el.appendChild(lbl);
-			legend.appendChild(el);
-		}
-		container.appendChild(legend);
-
+				});
+				(r === 0 ? head : body).appendChild(tr);
+			});
+			table.append(head, body); scroll.replaceChildren(table);
+			status.textContent = value === "horizontal" ? "Days down, times across. Scroll to see the full day." : "Days across, times down.";
+		};
+		const layoutKey = `vtopTimetableLayout:${location.hostname}`;
+		toggle.addEventListener("click", event => {
+			const button = event.target.closest("button[data-layout]"); if (!button) return;
+			userChanged = true; showLayout(button.dataset.layout);
+			chrome.storage.local.set({ [layoutKey]: layout }).catch(console.warn);
+		});
+		download.addEventListener("click", async () => {
+			download.disabled = true; download.textContent = "Creating PNG…"; status.textContent = "Preparing the full timetable image…";
+			try {
+				await new Promise(resolve => requestAnimationFrame(resolve));
+				const semester = document.querySelector("#semesterSubId option:checked, #semesterId option:checked")?.textContent.trim() || "";
+				const blob = await timetableImage(model, layout, /select|choose/i.test(semester) ? "" : semester);
+				const url = URL.createObjectURL(blob);
+				const link = document.createElement("a"); link.href = url; link.download = `VTOP-timetable-${layout}.png`;
+				container.appendChild(link); link.click(); link.remove();
+				setTimeout(() => URL.revokeObjectURL(url), 30000);
+				status.textContent = "Timetable PNG created.";
+			} catch (error) { status.textContent = error.message || "Could not export the timetable. Please try again."; }
+			finally { download.disabled = false; download.textContent = "Download PNG"; }
+		});
+		showLayout(layout);
+		chrome.storage.local.get(layoutKey).then(saved => {
+			if (!userChanged && saved[layoutKey] === "horizontal" && container.isConnected) showLayout("horizontal");
+		}).catch(console.warn);
 		return container;
 	};
 
 	// ── 5. Clean up the registration table (L T P J C → Credits) ─────
 	const cleanupRegistrationTable = () => {
-		const tbody = document.querySelector("tbody");
+		const tbody = registrationBody();
 		if (!tbody) return;
 
 		const rows = tbody.querySelectorAll("tr");
@@ -525,7 +413,9 @@
 		if (!ttTable) return;
 
 		// Already injected?
-		if (document.getElementById("vit-ext-timetable")) return;
+		const previous = document.getElementById("vit-ext-timetable");
+		if (previous?._vtopSource === ttTable) return;
+		previous?.remove();
 
 		// Clean up the registration table
 		cleanupRegistrationTable();
@@ -535,6 +425,7 @@
 		if (!schedule) return;
 
 		const newView = renderTimetable(schedule);
+		newView._vtopSource = ttTable;
 
 		// Insert above the original timetable container
 		const ttContainer = ttTable.closest(".table-responsive") || ttTable.closest("#ttview") || ttTable.parentElement;
@@ -544,32 +435,21 @@
 		ttContainer.style.display = "none";
 	};
 
-	// Listen for the extension message
-	chrome.runtime.onMessage.addListener((request) => {
-		if (request.message === "time_table") {
-			// Use a small delay to ensure the dynamic content has loaded
-			setTimeout(() => {
-				try {
-					beautifyTimetable();
-				} catch (e) {
-					console.error("VIT Extension: Timetable beautifier error", e);
-				}
-			}, 500);
-		}
+	let renderTimer = null;
+	const scheduleRender = () => {
+		if (renderTimer) return;
+		renderTimer = setTimeout(() => {
+			renderTimer = null;
+			try { beautifyTimetable(); }
+			catch (error) { console.warn("VTop+: Could not render timetable", error); }
+		}, 0);
+	};
+	chrome.runtime.onMessage.addListener(request => {
+		if (request.message === "time_table") scheduleRender();
 	});
-
-	// Also try to run on a MutationObserver in case the timetable loads via AJAX
-	const ttObserver = new MutationObserver(() => {
-		if (document.getElementById("timeTableStyle") && !document.getElementById("vit-ext-timetable")) {
-			setTimeout(() => {
-				try {
-					beautifyTimetable();
-				} catch (e) {
-					console.error("VIT Extension: Timetable beautifier error", e);
-				}
-			}, 300);
-		}
+	VTopDOM.watch("#timeTableStyle", () => {
+		const view = document.getElementById("vit-ext-timetable");
+		if (view) view._vtopSource = null;
+		scheduleRender();
 	});
-
-	ttObserver.observe(document.body, { childList: true, subtree: true });
 })();

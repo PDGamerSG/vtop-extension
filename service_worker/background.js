@@ -6,9 +6,14 @@ let module_wise = true;
 let data = {};
 let pendingDownloadName = null;
 
-chrome.runtime.onMessage.addListener((request) => {
+chrome.runtime.onMessage.addListener((request, sender) => {
   if (request.message === "open-gpa-calculator") {
-    chrome.tabs.create({ url: chrome.runtime.getURL("html/gpa.html") });
+    (async () => {
+      const source = sender.tab || (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+      const url = new URL(chrome.runtime.getURL("html/gpa.html"));
+      if (source?.id && /^https?:\/\/(vtop|vtopcc)\.vit\.ac\.in\//.test(source.url || "")) url.searchParams.set("tab", source.id);
+      await chrome.tabs.create({ url: url.href, ...(source?.id ? { windowId: source.windowId, openerTabId: source.id } : {}) });
+    })().catch(console.warn);
   }
   if (request.message === "table_name" || request.message === "fac_upload_name") {
     // File naming preference (unused in current flow but kept for future use)

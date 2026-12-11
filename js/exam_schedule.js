@@ -5,6 +5,8 @@
 
 (() => {
 	const MARKER_ID = "vit-ext-exam-schedule";
+	const escapeHTML = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+	const seatText = cell => (cell?.textContent.trim() || "").replace(/^[-—]+$/, "");
 
 	// ── 1. Parse the existing exam schedule table ──────────────────────
 	const parseExamSchedule = () => {
@@ -49,9 +51,9 @@
 				examSession:  cells[7]?.textContent?.trim() || "",
 				reportTime:   cells[8]?.textContent?.trim() || "",
 				examTime:     cells[9]?.textContent?.trim() || "",
-				venue:        cells[10]?.textContent?.trim().replace(/-/g, "").trim() || "",
-				seatLocation: cells[11]?.textContent?.trim().replace(/-/g, "").trim() || "",
-				seatNo:       cells[12]?.textContent?.trim().replace(/-/g, "").trim() || "",
+				venue:        seatText(cells[10]),
+				seatLocation: seatText(cells[11]),
+				seatNo:       seatText(cells[12]),
 			};
 			sections[currentSection].push(entry);
 		}
@@ -61,15 +63,8 @@
 
 	// ── 2. Parse date string to Date object ──────────────────────────────
 	const parseDate = (dateStr) => {
-		if (!dateStr) return null;
-		const parts = dateStr.split("-");
-		if (parts.length !== 3) return null;
-		const months = { Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11 };
-		const day = parseInt(parts[0]);
-		const month = months[parts[1].charAt(0).toUpperCase() + parts[1].slice(1).toLowerCase()];
-		const year = parseInt(parts[2]);
-		if (isNaN(day) || month === undefined || isNaN(year)) return null;
-		return new Date(year, month, day);
+		const value = VTopExamSort.dateValue(dateStr);
+		return value === null ? null : new Date(value);
 	};
 
 	// ── 3. Format countdown to a date ───────────────────────────────────
@@ -109,6 +104,7 @@
 	const renderExamSchedule = (sections) => {
 		const wrapper = document.createElement("div");
 		wrapper.id = MARKER_ID;
+		wrapper.dataset.vtopUi = "";
 
 		const style = document.createElement("style");
 		style.textContent = `
@@ -194,6 +190,14 @@
 				border-bottom: 1px solid #e2e8f0;
 				white-space: nowrap;
 			}
+			#${MARKER_ID} .es-sort { display: inline-flex; align-items: center; gap: 6px; font: inherit; text-transform: inherit; letter-spacing: inherit; border: 0; background: transparent; color: inherit; cursor: pointer; padding: 4px 0; }
+			#${MARKER_ID} .es-sort:focus-visible, #${MARKER_ID} .es-reset-sort:focus-visible { outline: 2px solid #3b82f6; outline-offset: 3px; }
+			#${MARKER_ID} th[aria-sort=ascending], #${MARKER_ID} th[aria-sort=descending] { color: #1d4ed8; }
+			#${MARKER_ID} .es-sort-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: -4px 0 12px; font-size: 12px; color: #64748b; }
+			#${MARKER_ID} .es-reset-sort { border: 0; background: transparent; padding: 4px; color: #1d4ed8; font: inherit; cursor: pointer; }
+			html[data-vtop-dark=true] #${MARKER_ID} .es-sort-tools { color: #b1bfd1 !important; }
+			html[data-vtop-dark=true] #${MARKER_ID} .es-table thead th { background: #1c222b !important; color: #b1bfd1 !important; }
+			html[data-vtop-dark=true] #${MARKER_ID} th[aria-sort=ascending], html[data-vtop-dark=true] #${MARKER_ID} th[aria-sort=descending], html[data-vtop-dark=true] #${MARKER_ID} .es-reset-sort { color: #93b8ff !important; }
 			#${MARKER_ID} .es-table tbody tr {
 				border-bottom: 1px solid #f1f5f9;
 				transition: background 0.1s;
@@ -297,94 +301,98 @@
 				}
 			}
 
-			const sKeyLower = sKey.toLowerCase();
-			const typeClass = (exam.courseType || "").toLowerCase();
+			const sKeyLower = sKey.toLowerCase().replace(/[^a-z0-9]/g, "");
+			const typeClass = (exam.courseType || "").toLowerCase().replace(/[^a-z]/g, "");
 			const seatParts = [exam.venue, exam.seatLocation, exam.seatNo ? "#" + exam.seatNo : null].filter(Boolean);
-			const seatHtml = seatParts.length ? `<span class="es-seat-info">${seatParts.join(" · ")}</span>` : `<span style="color:#cbd5e1">—</span>`;
+			const seatHtml = seatParts.length ? `<span class="es-seat-info">${escapeHTML(seatParts.join(" · "))}</span>` : `<span style="color:#cbd5e1">—</span>`;
 			const examBadgeHtml = showExamCol
-				? `<td><span class="es-exam-badge ${sKeyLower}">${sKey}</span></td>` : "";
+				? `<td><span class="es-exam-badge ${sKeyLower}">${escapeHTML(sKey)}</span></td>` : "";
 
 			tr.innerHTML = `
 				<td class="col-no">${exam.sNo}</td>
-				<td class="col-code">${exam.courseCode}</td>
-				<td class="col-title">${exam.courseTitle}</td>
-				<td><span class="es-type-badge ${typeClass}">${exam.courseType || "—"}</span></td>
-				<td style="white-space:nowrap;font-size:12px;color:#64748b">${exam.slot || "—"}</td>
+				<td class="col-code">${escapeHTML(exam.courseCode)}</td>
+				<td class="col-title">${escapeHTML(exam.courseTitle)}</td>
+				<td><span class="es-type-badge ${typeClass}">${escapeHTML(exam.courseType || "—")}</span></td>
+				<td style="white-space:nowrap;font-size:12px;color:#64748b">${escapeHTML(exam.slot || "—")}</td>
 				${examBadgeHtml}
-				<td class="es-date-cell">${exam.examDate || "<span style='color:#cbd5e1'>—</span>"}${cdHtml}</td>
-				<td style="white-space:nowrap;font-size:12px">${sessionLabel(exam.examSession) || "—"}</td>
-				<td style="white-space:nowrap;font-size:12px">${exam.examTime || "—"}</td>
+				<td class="es-date-cell">${escapeHTML(exam.examDate) || "<span style='color:#cbd5e1'>—</span>"}${cdHtml}</td>
+				<td style="white-space:nowrap;font-size:12px">${escapeHTML(sessionLabel(exam.examSession) || "—")}</td>
+				<td style="white-space:nowrap;font-size:12px">${escapeHTML(exam.examTime || "—")}</td>
 				<td>${seatHtml}</td>
 			`;
 			return tr;
 		};
 
+		const columns = [
+			["sNo", "#", "col-no"], ["courseCode", "Course Code"], ["courseTitle", "Course Title"],
+			["courseType", "Type"], ["slot", "Slot"], ["section", "Exam"], ["examDate", "Date"],
+			["examSession", "Session"], ["examTime", "Time"], ["venueSeat", "Venue / Seat"],
+		];
+		let activeTab = "All";
+		let sortKey = null, sortDirection = "asc";
+		const allEntries = Object.entries(sections).flatMap(([section, exams]) => exams.map(exam => ({ ...exam, section })));
+		const sortTools = document.createElement("div"); sortTools.className = "es-sort-tools";
+		const sortStatus = document.createElement("span"); sortStatus.setAttribute("role", "status");
+		const resetSort = document.createElement("button"); resetSort.type = "button"; resetSort.className = "es-reset-sort"; resetSort.textContent = "Reset order";
+		sortTools.append(sortStatus, resetSort);
+
 		const renderTable = (tabKey) => {
-			tableContainer.innerHTML = "";
-			const wrap = document.createElement("div");
-			wrap.className = "es-table-wrap";
-			const table = document.createElement("table");
-			table.className = "es-table";
-
+			activeTab = tabKey;
+			tableContainer.replaceChildren();
+			const wrap = document.createElement("div"); wrap.className = "es-table-wrap";
+			const table = document.createElement("table"); table.className = "es-table";
 			const showExamCol = tabKey === "All";
-			const colCount = showExamCol ? 10 : 9;
-
-			const thead = document.createElement("thead");
-			thead.innerHTML = `<tr>
-				<th class="col-no">#</th>
-				<th>Course Code</th>
-				<th>Course Title</th>
-				<th>Type</th>
-				<th>Slot</th>
-				${showExamCol ? "<th>Exam</th>" : ""}
-				<th>Date</th>
-				<th>Session</th>
-				<th>Time</th>
-				<th>Venue / Seat</th>
-			</tr>`;
-			table.appendChild(thead);
-
+			const visibleColumns = columns.filter(([key]) => showExamCol || key !== "section");
+			const colCount = visibleColumns.length;
+			const thead = document.createElement("thead"), header = document.createElement("tr");
+			for (const [key, label, className] of visibleColumns) {
+				const th = document.createElement("th"); th.scope = "col";
+				if (className) th.className = className;
+				th.setAttribute("aria-sort", sortKey === key ? sortDirection === "asc" ? "ascending" : "descending" : "none");
+				const button = document.createElement("button"); button.type = "button"; button.className = "es-sort"; button.dataset.sort = key;
+				button.setAttribute("aria-label", `Sort by ${label === "#" ? "number" : label}, ${sortKey === key && sortDirection === "asc" ? "descending" : "ascending"}`);
+				button.appendChild(document.createTextNode(label));
+				const arrow = document.createElement("span"); arrow.setAttribute("aria-hidden", "true");
+				arrow.textContent = sortKey !== key ? "↕" : sortDirection === "asc" ? "↑" : "↓";
+				button.appendChild(arrow); th.appendChild(button); header.appendChild(th);
+			}
+			thead.appendChild(header); table.appendChild(thead);
 			const tbody = document.createElement("tbody");
 			let rowCount = 0;
-
-			if (tabKey === "All") {
+			if (showExamCol && !sortKey) {
 				const SECTION_ORDER = ["FAT", "CAT2", "CAT1"];
-				const otherSections = Object.keys(sections).filter(k => !SECTION_ORDER.includes(k));
-				const orderedKeys = [...SECTION_ORDER.filter(k => sections[k]), ...otherSections.filter(k => sections[k])];
-
-				for (const sKey of orderedKeys) {
-					const exams = sections[sKey] || [];
-					if (!exams.length) continue;
-					const divRow = document.createElement("tr");
-					divRow.className = "es-section-row";
-					divRow.innerHTML = `<td colspan="${colCount}">${sKey}${isSectionDone(exams) ? " ✓ Done" : ""}</td>`;
-					tbody.appendChild(divRow);
-					for (const exam of exams) {
-						tbody.appendChild(makeRow(exam, sKey, true));
-						rowCount++;
-					}
+				const orderedKeys = [...SECTION_ORDER.filter(key => sections[key]), ...Object.keys(sections).filter(key => !SECTION_ORDER.includes(key))];
+				for (const section of orderedKeys) {
+					const exams = sections[section] || []; if (!exams.length) continue;
+					const divider = document.createElement("tr"); divider.className = "es-section-row";
+					const label = document.createElement("td"); label.colSpan = colCount; label.textContent = `${section}${isSectionDone(exams) ? " ✓ Done" : ""}`;
+					divider.appendChild(label); tbody.appendChild(divider);
+					for (const exam of exams) { tbody.appendChild(makeRow(exam, section, true)); rowCount++; }
 				}
 			} else {
-				const exams = sections[tabKey] || [];
-				for (const exam of exams) {
-					tbody.appendChild(makeRow(exam, tabKey, false));
-					rowCount++;
-				}
+				let exams = showExamCol ? allEntries : allEntries.filter(exam => exam.section === tabKey);
+				if (sortKey) exams = VTopExamSort.sortExams(exams, sortKey, sortDirection);
+				for (const exam of exams) { tbody.appendChild(makeRow(exam, exam.section, showExamCol)); rowCount++; }
 			}
-
-			if (rowCount === 0) {
-				const emptyRow = document.createElement("tr");
-				emptyRow.innerHTML = `<td colspan="${colCount}" class="es-empty">No exams found</td>`;
-				tbody.appendChild(emptyRow);
+			if (!rowCount) {
+				const row = document.createElement("tr"), cell = document.createElement("td"); cell.colSpan = colCount; cell.className = "es-empty"; cell.textContent = "No exams found";
+				row.appendChild(cell); tbody.appendChild(row);
 			}
-
 			table.appendChild(tbody);
-			const scrollInner = document.createElement("div");
-			scrollInner.className = "es-scroll-inner";
-			scrollInner.appendChild(table);
-			wrap.appendChild(scrollInner);
-			tableContainer.appendChild(wrap);
+			const scroll = document.createElement("div"); scroll.className = "es-scroll-inner"; scroll.appendChild(table);
+			wrap.appendChild(scroll); tableContainer.appendChild(wrap);
+			resetSort.hidden = !sortKey;
+			sortStatus.textContent = sortKey ? `Sorted by ${columns.find(([key]) => key === sortKey)[1]}, ${sortDirection === "asc" ? "ascending" : "descending"}.` : "Click a column heading to sort.";
 		};
+		tableContainer.addEventListener("click", event => {
+			const button = event.target.closest("button[data-sort]"); if (!button) return;
+			event.preventDefault(); event.stopPropagation();
+			const key = button.dataset.sort;
+			sortDirection = sortKey === key && sortDirection === "asc" ? "desc" : "asc"; sortKey = key;
+			renderTable(activeTab);
+			tableContainer.querySelector(`button[data-sort="${key}"]`)?.focus({ preventScroll: true });
+		});
+		resetSort.addEventListener("click", () => { sortKey = null; renderTable(activeTab); });
 
 		// Build tab buttons — type="button" REQUIRED to prevent form submission
 		for (const tabKey of TAB_ORDER) {
@@ -395,12 +403,13 @@
 			const tabClass = tabKey === "FAT" ? "fat-tab" : tabKey === "CAT2" ? "cat2-tab" : tabKey === "CAT1" ? "cat1-tab" : "";
 			btn.className = `es-tab${tabClass ? " " + tabClass : ""}${tabKey === "All" ? " active" : ""}`;
 			btn.dataset.tab = tabKey;
+			btn.setAttribute("aria-pressed", String(tabKey === "All"));
 
 			const count = tabKey === "All"
 				? Object.values(sections).reduce((s, a) => s + a.length, 0)
 				: (sections[tabKey] || []).length;
 			const isDone = tabKey !== "All" && sections[tabKey] && isSectionDone(sections[tabKey]);
-			btn.innerHTML = `${tabKey}<span class="es-tab-count">${count}</span>${isDone ? '<span class="es-tab-done">✓</span>' : ""}`;
+			btn.innerHTML = `${escapeHTML(tabKey)}<span class="es-tab-count">${count}</span>${isDone ? '<span class="es-tab-done">✓</span>' : ""}`;
 			tabBar.appendChild(btn);
 		}
 
@@ -412,12 +421,13 @@
 			if (!btn) return;
 			const tabKey = btn.dataset.tab;
 			if (!tabKey) return;
-			tabBar.querySelectorAll(".es-tab").forEach(b => b.classList.remove("active"));
+			tabBar.querySelectorAll(".es-tab").forEach(b => { b.classList.remove("active"); b.setAttribute("aria-pressed", "false"); });
 			btn.classList.add("active");
+			btn.setAttribute("aria-pressed", "true");
 			renderTable(tabKey);
 		});
 
-		wrapper.appendChild(tabBar);
+		wrapper.append(tabBar, sortTools);
 		renderTable("All");
 		wrapper.appendChild(tableContainer);
 
@@ -451,53 +461,31 @@
 		container.style.display = "none";
 	};
 
-	// Listen for extension message
-	chrome.runtime.onMessage.addListener((request) => {
-		if (request.message === "exam_schedule") {
-			// Remove old view so we re-render fresh data
-			const old = document.getElementById(MARKER_ID);
-			if (old) old.remove();
-			const oldContainer = document.getElementById("fixedTableContainer");
-			if (oldContainer) oldContainer.style.display = "";
-
-			setTimeout(() => {
-				try { beautifyExamSchedule(); } catch (e) {
-					console.error("VTop+: Exam schedule beautifier error", e);
-				}
-			}, 400);
-		}
+	let renderTimer = null;
+	let resetPending = false;
+	const scheduleRender = (reset = false) => {
+		resetPending ||= reset;
+		if (renderTimer) return;
+		renderTimer = setTimeout(() => {
+			renderTimer = null;
+			if (resetPending) document.getElementById(MARKER_ID)?.remove();
+			resetPending = false;
+			try { beautifyExamSchedule(); }
+			catch (error) { console.warn("VTop+: Could not render exam schedule", error); }
+		}, 0);
+	};
+	chrome.runtime.onMessage.addListener(request => {
+		if (request.message === "exam_schedule") scheduleRender();
 	});
-
-	// MutationObserver fallback for AJAX-loaded content
-	const examObserver = new MutationObserver(() => {
-		if (
-			document.getElementById("fixedTableContainer") &&
-			!document.getElementById(MARKER_ID)
-		) {
-			setTimeout(() => {
-				try { beautifyExamSchedule(); } catch (e) { /* silent */ }
-			}, 300);
-		}
-	});
-
-	examObserver.observe(document.body, { childList: true, subtree: true });
-
-	// Also hook into the semester search form to re-render after semester change
-	const hookSearchForm = () => {
+	VTopDOM.watch("#fixedTableContainer", () => scheduleRender(true));
+	VTopDOM.watch("#examSchedule", () => {
 		const form = document.getElementById("examSchedule");
 		if (!form || form.dataset.vitHooked) return;
 		form.dataset.vitHooked = "1";
 		form.addEventListener("submit", () => {
-			// Remove old beautified view; background.js will send exam_schedule message
-			const old = document.getElementById(MARKER_ID);
-			if (old) old.remove();
-			const oldContainer = document.getElementById("fixedTableContainer");
-			if (oldContainer) oldContainer.style.display = "";
+			document.getElementById(MARKER_ID)?.remove();
+			const source = document.getElementById("fixedTableContainer");
+			if (source) source.style.display = "";
 		});
-	};
-
-	// Try to hook immediately and via observer
-	hookSearchForm();
-	const formObserver = new MutationObserver(() => hookSearchForm());
-	formObserver.observe(document.body, { childList: true, subtree: true });
+	});
 })();
