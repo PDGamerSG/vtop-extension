@@ -51,6 +51,23 @@ async function startFixtures() {
       response.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...headers });
       response.end(content);
     };
+    if (url.hostname === 'iprttcell.vit.ac.in') return send(200, `<!doctype html><html><body>
+      <form><input id="email" type="email"><input id="password" type="password">
+      <img id="captchaImage"><input id="captcha" maxlength="6"><button id="reloadCaptcha" type="button">Refresh</button>
+      <button type="submit">Sign in</button></form>
+      <script>
+      window.submissions=0; document.querySelector('form').onsubmit=e=>{e.preventDefault();submissions++};
+      window.renderCaptcha=(text,distorted=false)=>{const c=document.createElement('canvas');c.width=200;c.height=60;
+      const x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,200,60);x.fillStyle='black';x.font='30px '+(distorted.font||'Arial');
+      if(distorted){
+        for(let i=0;i<text.length;i++){x.save();x.translate(23+i*25,36+(i%3-1)*3);x.rotate((i%2?1:-1)*(distorted.tilt||0.16));x.fillText(text[i],0,0);x.restore();}
+        x.lineWidth=0.65;x.beginPath();x.moveTo(2,6);x.lineTo(198,52);x.stroke();
+        x.beginPath();x.moveTo(3,53);x.lineTo(198,16);x.stroke();
+        for(let i=0;i<130;i++){x.fillStyle='rgba(0,0,0,0.4)';x.fillRect((i*73)%200,(i*31)%60,1,1);}
+      }else{x.fillText(text,30,40);}
+      document.querySelector('#captchaImage').src=c.toDataURL()};
+      renderCaptcha('ABC234');document.querySelector('#reloadCaptcha').onclick=()=>renderCaptcha('XYZ789');
+      </script></body></html>`);
     if (!['vtop.vit.ac.in', 'vtopcc.vit.ac.in'].includes(url.hostname)) return send(404, 'Outside fixture');
     if (url.pathname.endsWith('/StudentGradeHistory')) {
       gradeRequests.push({ host: url.hostname, method: request.method, authorizedID: body.get('authorizedID') });
@@ -62,7 +79,7 @@ async function startFixtures() {
     if (url.pathname.endsWith('/processViewStudentCourseDetail')) return send(200, fixture.course(url.searchParams.get('course')));
     if (url.pathname.endsWith('/processDigitalAssignment')) return send(200, fixture.assignmentDetails);
     if (url.pathname.endsWith('/StudentClassMessage')) return send(200, '<p>No messages</p>');
-    if (/goHomePage|doStudentMarkView|doDigitalAssignment/.test(url.pathname)) return send(200, 'ok');
+    if (/goHomePage|doStudentMarkView|doDigitalAssignment|sweetalert\.min\.js/.test(url.pathname)) return send(200, 'ok');
     let content = fixture.dashboard;
     if (url.pathname.endsWith('/qa/course')) content = `<div id="course-root">${fixture.course()}</div>`;
     if (url.pathname.endsWith('/qa/timetable')) content = fixture.timetable();
@@ -164,9 +181,9 @@ async function startFirefox() {
   const setValue = (context,selector,value,event='input') => evaluate(context,(selector,value,event)=>{
     const node=document.querySelector(selector); node.value=value; node.dispatchEvent(new Event(event,{bubbles:true}));
   },selector,value,event);
-  const screenshot = async (context,name) => {
+  const screenshot = async (context,name,origin='document') => {
     await evaluate(context,async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
-    const shot=await call('browsingContext.captureScreenshot',{context,origin:'document'});
+    const shot=await call('browsingContext.captureScreenshot',{context,origin});
     fs.writeFileSync(path.join(artifacts,name),Buffer.from(shot.data,'base64'));
   };
   const viewport = (context,width,height=900) => call('browsingContext.setViewport',{context,viewport:{width,height},devicePixelRatio:1});
@@ -177,6 +194,57 @@ async function main() {
   await startFixtures();
   const {call,logs,evaluate:js,navigate:nav,ready,click,setValue,screenshot,viewport}=await startFirefox();
   const page=(await call('browsingContext.getTree')).contexts[0].context;
+  const checkIprtt = async () => {
+  await nav(page,'https://iprttcell.vit.ac.in/user-login');
+  await until('IPRTT local OCR',()=>js(page,()=>document.querySelector('#captcha').value==='ABC234'),45000);
+  assert.equal(await js(page,()=>document.querySelector('[role=status]').textContent),'');
+  const cases = ['ABC234','XYZ789','QF1ATP','M7B9K4','6DX3HR','W2N8EP','AV5UC7','R9T4FG'];
+  const readings=[];
+  for (const expected of cases) {
+    await js(page,text=>{document.querySelector('#captcha').value='';window.renderCaptcha(text,true);},expected);
+    await until('distorted OCR starts',()=>js(page,()=>!!document.querySelector('iframe')||!!document.querySelector('#captcha').value));
+    await until('distorted OCR finishes',()=>js(page,()=>!document.querySelector('iframe')&&
+      !document.querySelector('[role=status]').textContent.includes('reading')),65000);
+    const actual=await js(page,()=>document.querySelector('#captcha').value);
+    readings.push({expected,actual,status:await js(page,()=>document.querySelector('[role=status]').textContent)});
+  }
+  const heldOut=['H6P2VN','8GK3XA','C7RM5E','TP9D4Z','N2VE6B','KX4H7S','F3L8UC','9AW5DR'];
+  const freshReadings=[];
+  for(const [index,expected] of heldOut.entries()) {
+    await js(page,({text,index})=>{
+      document.querySelector('#captcha').value='';
+      window.renderCaptcha(text,{font:index%2?'Verdana':'Arial',tilt:index%2?0.12:0.2});
+    },{text:expected,index});
+    await until('fresh OCR starts',()=>js(page,()=>!!document.querySelector('iframe')||!!document.querySelector('#captcha').value));
+    await until('fresh OCR finishes',()=>js(page,()=>!document.querySelector('iframe')&&
+      !document.querySelector('[role=status]').textContent.includes('reading')),65000);
+    freshReadings.push({expected,actual:await js(page,()=>document.querySelector('#captcha').value)});
+  }
+  console.log('IPRTT fresh benchmark '+JSON.stringify(freshReadings));
+  report.iprttFreshReadings=freshReadings;
+  report.iprttReadings=readings;
+  console.log('IPRTT distortion benchmark '+JSON.stringify(readings));
+
+  assert.equal(readings.filter(r=>r.actual===r.expected).length,cases.length);
+  assert.equal(freshReadings.filter(r=>r.actual===r.expected).length,heldOut.length);
+  await js(page,()=>{document.querySelector('#captcha').value='';window.renderCaptcha('ABC234');});
+  await until('restored clean OCR',()=>js(page,()=>document.querySelector('#captcha').value==='ABC234'),65000);
+  assert.equal(await js(page,()=>window.submissions),0);
+  await click(page,'#reloadCaptcha');
+  await until('IPRTT refresh OCR',()=>js(page,()=>document.querySelector('#captcha').value==='XYZ789'),45000);
+  assert.equal(await js(page,()=>window.submissions),0);
+  await click(page,'#reloadCaptcha');
+  await click(page,'#captcha');
+  await call('input.performActions',{context:page,actions:[{type:'key',id:'typing',actions:[
+    {type:'keyDown',value:'Q'},{type:'keyUp',value:'Q'}]}]});
+  await until('manual edit stops OCR',()=>js(page,()=>!document.querySelector('iframe')));
+  assert.match(await js(page,()=>document.querySelector('#captcha').value),/Q/);
+  await nav(page,'https://iprttcell.vit.ac.in/other-page');
+  assert.equal(await js(page,()=>!!document.querySelector('[role=status]')),false);
+  pass('IPRTT local OCR fills synthetic images, refreshes the result, and never submits login');
+
+  };
+  if (process.env.VTOP_QA_IPRTT_ONLY) { await checkIprtt(); await call("session.end"); return; }
   const portal='https://vtop.vit.ac.in/vtop/';
   await viewport(page,1366);
   await nav(page,portal); await ready(page,'#vtop-navbar');
@@ -308,20 +376,179 @@ async function main() {
   await call('browsingContext.close',{context:examPage});
   pass('All exam columns, chronological dates, keyboard sorting, independent section orders, resets, and mobile layout');
 
-  // Keep another tab active while the VTOP network update arrives.
+  await call('browsingContext.activate',{context:page});
   await nav(page,`${portal}qa/marks`);
-  const other=(await call('browsingContext.create',{type:'tab',background:false})).context;
-  await js(page,()=>fetch('/vtop/doStudentMarkView').then(r=>r.text()));
-  await ready(page,'.vtop-mark-warning');
-  assert.equal(await js(page,()=>document.querySelector('.vtop-mark-warning').textContent.includes('7.00')),true);
+  await ready(page,'#vtop-navbar');
+  const totalsSelector='[data-vtop-ui="marks-totals"] tbody tr';
+  const totalRows=()=>js(page,selector=>[...document.querySelectorAll(selector)]
+    .map(row=>[...row.cells].map(cell=>cell.textContent)),totalsSelector);
+  await js(page,async()=>{
+    const table=document.querySelector('table.customTable');
+    window.originalMarks=table.outerHTML;
+    window.originalRow=table.querySelector('.tableContent-level1');
+    window.originalRow.addEventListener('click',()=>{window.rowClicked=true;});
+    await fetch('/vtop/doStudentMarkView');
+    await fetch('/vtop/sweetalert.min.js');
+  });
+  await ready(page,totalsSelector);
+  assert.deepEqual(await totalRows(),[['','Total so far','100.00','60.00','','71.67','43.00','']]);
+  // Keep the portal active, as it is when the user opens the toolbar popup.
+  const marksPopup=(await call('browsingContext.create',{type:'tab',background:true})).context;
+  const warningColors=[];
+  for (const theme of ['light','dark']) {
+    if (theme==='dark') await click(page,'#vtop-dark-toggle');
+    await call('browsingContext.activate',{context:page});
+    await nav(marksPopup,`${extensionHost}/html/popup.html`);
+    await ready(marksPopup,'#marks-summary:not([hidden])');
+    await click(marksPopup,'#marks-summary summary');
+    const summary=await js(marksPopup,()=>document.querySelector('#marks-courses').innerText);
+    assert.match(summary,/STS101 · Soft Skills/);
+    assert.doesNotMatch(summary,/Class average/);
+    assert.match(summary,/43\.00\/60\.00/);
+    assert.match(summary,/Lost weightage 17\.00/);
+    assert.match(summary,/FAT minimum 7\.00/);
+    warningColors.push(await js(marksPopup,()=>getComputedStyle(document.querySelector('.marks-warning')).color));
+  }
+  assert.notEqual(warningColors[0],warningColors[1]);
   await click(page,'#vtop-dark-toggle');
-  await until('dark marks',()=>js(page,()=>document.documentElement.dataset.vtopDark==='true'));
-  const darkWarning=await js(page,()=>getComputedStyle(document.querySelector('.vtop-mark-warning td')).backgroundColor);
-  await call('browsingContext.close',{context:other}); await click(page,'#vtop-dark-toggle');
   await until('light marks',()=>js(page,()=>document.documentElement.dataset.vtopDark==='false'));
-  const lightWarning=await js(page,()=>getComputedStyle(document.querySelector('.vtop-mark-warning td')).backgroundColor);
-  assert.notEqual(darkWarning,lightWarning);
-  pass('Background VTOP request updates the correct tab and red marks warnings work in both themes',{darkWarning,lightWarning});
+  // Allow the delayed assignment notification from the shared script to arrive.
+  await delay(400);
+  assert.equal(await js(page,()=>{
+    window.originalRow.click();
+    return window.rowClicked && window.originalRow.isConnected &&
+      document.querySelector('table.customTable').outerHTML===window.originalMarks &&
+      !document.querySelector('[data-vit-da-column]');
+  }),true);
+  const readMarks=()=>js(marksPopup,async()=>{
+    const [tab]=await browser.tabs.query({active:true,currentWindow:true});
+    return browser.tabs.sendMessage(tab.id,{message:'get-visible-marks'});
+  });
+  await js(page,()=>{ window.originalRow.cells[5].hidden=true; });
+  assert.deepEqual(await readMarks(),[]);
+  await until('hidden score removes total',async()=>!(await totalRows()).length);
+  await js(page,()=>{
+    window.originalRow.cells[5].hidden=false;
+    window.originalRow.cells[5].textContent='Pending';
+  });
+  assert.deepEqual(await readMarks(),[]);
+  await js(page,()=>{
+    window.originalRow.cells[5].textContent='0';
+    window.originalRow.cells[6].textContent='0';
+  });
+  await ready(page,totalsSelector);
+  assert.equal((await totalRows())[0][6],'0.00');
+  await js(page,()=>{
+    window.originalRow.cells[5].textContent='75';
+    window.originalRow.cells[6].textContent='45';
+  });
+  assert.equal((await readMarks())[0].weighted,45);
+  await js(page,()=>{ document.querySelector('.tableHeader-level1').cells[7].textContent='Class Average'; });
+  assert.equal((await readMarks())[0].classAverage,40);
+  // A hidden semester must never leak into the active one, in either wrapper.
+  await js(page,()=>{
+    const copy=document.querySelector('table.customTable').cloneNode(true);
+    document.querySelector('#page-wrapper').append(copy);
+    copy.querySelector('.tableContent').cells[2].textContent='CS102';
+    const table=copy.querySelector('.customTable-level1');
+    const next=table.rows[1].cloneNode(true);
+    next.style.background='yellow';
+    next.cells[5].textContent='50';
+    next.cells[6].textContent='20';
+    next.cells[3].textContent='40';
+    table.tBodies[0].append(next);
+    for (const row of table.tBodies[0].rows) row.insertBefore(row.cells[6],row.cells[5]);
+  });
+  assert.deepEqual((await readMarks()).map(row=>row.course),['STS101']);
+  await js(page,()=>{
+    document.querySelector('#b5-pagewrapper').hidden=true;
+    document.querySelector('#page-wrapper').hidden=false;
+  });
+  const legacy=await readMarks();
+  assert.deepEqual(legacy.map(({course,scored,weighted,weight})=>[course,scored,weighted,weight]),
+    [['CS102',125,65,100]]);
+  await until('final total aligned to reordered columns',async()=>(await totalRows())[0]?.[1]==='Total');
+  assert.deepEqual(await totalRows(),[['','Total','200.00','100.00','','65.00','125.00','80.00']]);
+  await js(page,()=>{
+    document.querySelector('#page-wrapper .customTable-level1 tbody').insertAdjacentHTML('beforeend',
+      '<tr class="tableHeader-level1" id="native-total"><td></td><td>Total</td><td>200</td></tr>');
+  });
+  await until('native total takes precedence',async()=>!(await totalRows()).length);
+  assert.equal(await js(page,()=>document.querySelector('#native-total').cells[2].textContent),'200');
+  await js(page,()=>document.querySelector('#native-total').remove());
+  await ready(page,totalsSelector);
+  await js(page,()=>{ document.querySelector('#page-wrapper .tableHeader-level1').cells[5].textContent='Other'; });
+  assert.deepEqual(await readMarks(),[]);
+  await js(page,()=>{
+    document.querySelector('#page-wrapper').hidden=true;
+    document.querySelector('#b5-pagewrapper').hidden=false;
+  });
+  assert.equal((await readMarks()).length,1);
+  await until('active semester restored',async()=>(await totalRows())[0]?.[1]==='Total so far');
+  await js(page,()=>document.body.insertAdjacentHTML('afterbegin',
+    '<p role="alert">Unauthorized browser extension detected. Please disable it and reload the page to view your marks.</p>'));
+  assert.deepEqual(await readMarks(),[]);
+  await until('portal warning removes totals',async()=>!(await totalRows()).length);
+  assert.match(await js(page,()=>document.querySelector('[role=alert]').innerText),/Unauthorized browser extension/);
+  await js(page,()=>{
+    document.querySelector('[role=alert]').remove();
+    const table=document.querySelector('#b5-pagewrapper table.customTable');
+    for (let i=1;i<10;i++) {
+      const copy=table.cloneNode(true);
+      copy.querySelector('.tableContent').cells[2].textContent='CS'+i;
+      table.parentNode.append(copy);
+    }
+  });
+  await until('one row per course',async()=>(await totalRows()).length===10);
+  const aligned=()=>js(page,selector=>{
+    const totals=[...document.querySelectorAll(selector)];
+    const tables=[...document.querySelectorAll('#b5-pagewrapper .customTable-level1')];
+    return tables.length===totals.length && tables.every((table,i)=>{
+      const box=table.getBoundingClientRect();
+      const total=totals[i].getBoundingClientRect();
+      return Math.abs(box.bottom-total.top)<1 && total.bottom<=table.parentElement.getBoundingClientRect().bottom+1 &&
+        [...table.rows[0].cells].every((cell,j)=>{
+          const a=cell.getBoundingClientRect(), b=totals[i].cells[j].getBoundingClientRect();
+          return Math.abs(a.x-b.x)<1 && Math.abs(a.width-b.width)<1;
+        });
+    });
+  },totalsSelector);
+  await until('totals aligned below each assessment table',aligned);
+  await js(page,()=>{
+    const wrap=document.querySelector('#b5-pagewrapper');
+    wrap.style.cssText='height:360px;overflow:auto;width:460px';
+    wrap.scrollTop=wrap.scrollHeight;
+    wrap.scrollLeft=wrap.scrollWidth;
+  });
+  await until('totals track scrolling and resize',aligned);
+  await js(page,()=>{
+    const table=document.querySelector('#b5-pagewrapper .customTable-level1');
+    const row=table.rows[1];
+    const assessments=[[15,15,11,11],[15,15,13,13],[30,15,21,10.5],[30,15,19,9.5],[50,40,36,28.8]];
+    for(const [i,values] of assessments.entries()){
+      const r=i===0?row:row.cloneNode(true);
+      [2,3,5,6].forEach((idx,j)=>{r.cells[idx].textContent=values[j];});
+      r.cells[0].textContent=i+1;
+      r.cells[1].textContent=i===4?'Final Assessment Test':'Assessment '+(i+1);
+      if(i) table.tBodies[0].append(r);
+    }
+    table.rows[0].cells[7].textContent='Remark';
+  });
+  await until('complete course total',async()=>(await totalRows())[0]?.[1]==='Total');
+  assert.deepEqual((await totalRows())[0],['','Total','140.00','100.00','','100.00','72.80','']);
+  await until('alignment after adding final exam',aligned);
+  await js(page,()=>document.querySelector('#b5-pagewrapper').removeAttribute('style'));
+  await until('alignment on wide screens',aligned);
+  await screenshot(page,'marks-totals.png','viewport');
+  await js(page,()=>window.scrollTo(0,document.body.scrollHeight));
+  await until('last course total scrolls into view',async()=>await aligned() && await js(page,selector=>{
+    const rect=[...document.querySelectorAll(selector)].at(-1).getBoundingClientRect();
+    return rect.top>0 && rect.bottom<=innerHeight;
+  },totalsSelector));
+  await js(page,()=>document.querySelector('#b5-pagewrapper').replaceChildren());
+  await until('leaving Marks View clears totals',async()=>!(await totalRows()).length);
+  await call('browsingContext.close',{context:marksPopup});
+  pass('Marks View totals update across semesters, preserve native rows and warnings, and match the popup in both themes');
 
   await nav(page,`${portal}qa/assignments`);
   await js(page,()=>fetch('/vtop/doDigitalAssignment').then(r=>r.text()));
@@ -340,6 +567,8 @@ async function main() {
   await click(page,'[data-vtop-url="examinations/StudentMarkView"]');
   assert.equal(await js(page,()=>location.hash),'#marks');
   pass('Chennai has exactly one toolbar and working native Marks routing');
+
+  await checkIprtt();
 
   const errors=logs.filter(entry=>entry.level==='error');
   report.consoleErrors=errors;

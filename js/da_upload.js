@@ -51,9 +51,11 @@ const getDaCsrf = () => {
   return csrf || "";
 };
 
+// Shared scripts and fonts can finish loading on any semester page. Only
+// the assignment dashboard has this column, so never fall back to another table.
 const getDaMainTable = () => Array.from(document.querySelectorAll("table.customTable"))
-  .find(table => /Dashboard/i.test(table.querySelector(".tableHeader")?.textContent || ""))
-  || document.querySelector("table.customTable");
+  .find(table => Array.from(table.querySelector("tr.tableHeader")?.cells || [])
+    .some(cell => /\bdashboard\b/i.test(cell.textContent)));
 
 const headerIndex = (header, pattern, fallback) => {
   const index = Array.from(header?.cells || []).findIndex(cell => pattern.test(cell.textContent || ""));

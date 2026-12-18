@@ -35,6 +35,12 @@ h1, h2, p { margin: 0; }
 .hero-tagline { color: #ccd6e5; font-size: 12px; }
 .popup-page { width: 340px; }
 .popup-content { padding: 20px; }
+#marks-summary { margin-bottom: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+#marks-summary summary { cursor: pointer; padding: 10px 12px; color: var(--accent); font-weight: 600; }
+#marks-courses { max-height: 240px; overflow: auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+#marks-courses section { padding: 10px 12px; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+#marks-courses h2 { font-size: 13px; margin-bottom: 4px; }
+#marks-courses .marks-warning { font-weight: 600; color: var(--danger); }
 .section-heading { display: flex; justify-content: space-between; align-items: center; }
 .section-heading h1 { font-size: 14px; font-weight: 600; }
 .cgpa-value { font-size: 44px; font-weight: 750; line-height: 1.3; letter-spacing: -1px; font-variant-numeric: tabular-nums; margin: 8px 0; }

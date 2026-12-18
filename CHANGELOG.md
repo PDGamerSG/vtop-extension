@@ -4,6 +4,25 @@ All notable changes to VTop+ are documented here.
 
 ---
 
+## [1.3.6] - 2026-12-18
+
+### Added
+- Local CAPTCHA autofill for the IPRTT login page, including refreshed images, tilted characters, noise cleanup, and editable results. Images stay on the device and login is never submitted automatically.
+- Per-course totals directly below the last assessment in Marks View, with column alignment while scrolling and a popup summary for lost weightage and passing estimates.
+
+### Fixed
+- Preserve VTOP's original marks tables and event handlers when displaying totals.
+- Read the visible marks container when VTOP also keeps a hidden page container.
+- Restrict assignment columns to the assignment dashboard.
+- Preserve manual CAPTCHA corrections, discard results from replaced images, and remove the CAPTCHA autofill success message.
+
+### Validation
+- 28 unit tests and the Firefox browser regression suite passed.
+- All 16 synthetic CAPTCHA cases with tilt, lines, noise, and two fonts matched exactly. The live IPRTT image also matched in Ego Lite. Future images can still require manual correction.
+- Both browser packages include the local OCR engine, weights, and third-party licenses.
+
+---
+
 ## [1.3.5] - 2026-11-24
 
 ### Fixed

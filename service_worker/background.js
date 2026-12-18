@@ -158,9 +158,7 @@ chrome.webRequest.onCompleted.addListener(
   async (details) => {
     let link = details["url"];
     const notify = message => returnMessage(message, details.tabId);
-    if (link.indexOf("doStudentMarkView") !== -1) {
-      notify("mark_view_page");
-    } else if (
+    if (
       link.indexOf("processViewStudentAttendance") !== -1 ||
       link.indexOf("processBackAttendanceDetails") !== -1
     ) {

@@ -29,6 +29,7 @@ const shell = (content, title = "VTOP fixture") => `<!doctype html><html lang="e
     }
   </script></head><body><nav class="navbar"><div class="navbar-header"></div><div class="collapse navbar-collapse"></div>
   <span class="VTopHeaderStyle">24TEST001 (STUDENT)</span></nav><div id="native-links">${nativeLinks}</div>
+  <div id="page-wrapper" hidden></div>
   <main id="b5-pagewrapper"><input type="hidden" id="authorizedIDX" name="authorizedID" value="24TEST001">
   <input type="hidden" id="authorizedID" value="24TEST001"><input type="hidden" name="_csrf" value="fixture-csrf">
   ${content}</main></body></html>`;
@@ -96,8 +97,18 @@ function exams() {
     `<tr><td class="panelHead-secondary" colspan="13">${section}</td></tr><tr class="tableHeader">${Array(13).fill('<td>Header</td>').join("")}</tr>`
     + rows.map(row=>`<tr>${row.map(value=>`<td>${value}</td>`).join("")}</tr>`).join("")).join("")}</tbody></table></div>`;
 }
-const marks = `<table><tbody><tr class="tableContent"><td>1</td><td>STS101</td><td>Soft Skills</td><td>C1</td><td>Soft Skill</td></tr>
+const marks = `<style>
+  .customTable { width:100% }
+  .customTable-level1 { width:80%; margin:auto; min-width:820px }
+  .customTable td { padding:5px; border:1px solid #c6d6e6 }
+  .tableHeader { background:#2e7396; color:white; text-align:center }
+  .tableHeader-level1 { background:#e6ebf2; text-align:center }
+</style><h2>Marks View</h2><select id="semesterSubId"><option>Fall</option></select>
+<table class="customTable"><tbody>
+<tr class="tableHeader"><td>Sl.No.</td><td>ClassNbr</td><td>Course Code</td><td>Course Title</td><td>Course Type</td></tr>
+<tr class="tableContent"><td>1</td><td>C1</td><td>STS101</td><td>Soft Skills</td><td>Soft Skill</td></tr>
 <tr class="tableContent"><td colspan="5"><table class="customTable-level1"><tbody>
+  <tr class="tableHeader-level1"><td>Sl.No.</td><td>Mark Title</td><td>Max. Mark</td><td>Weightage %</td><td>Status</td><td>Scored Mark</td><td>Weightage Mark</td><td>Remark</td></tr>
   <tr class="tableContent-level1"><td>1</td><td>Assessment</td><td>100</td><td>60</td><td>Present</td><td>71.67</td><td>43</td><td>40</td></tr>
 </tbody></table></td></tr></tbody></table>`;
 const dashboard = `<div class="card"><div class="card-header">CGPA and CREDIT Status</div><div class="card-body">Dashboard CGPA 9.16</div></div>`;

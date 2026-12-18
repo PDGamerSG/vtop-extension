@@ -1,4 +1,14 @@
-# VTop+ 1.3.5 verification
+# VTop+ 1.3.6 verification
+
+Checked on 2026-12-18.
+
+- All 28 unit tests passed. The complete isolated Firefox regression suite passed after installing the release build.
+- Sixteen synthetic IPRTT images matched exactly, including rotated characters, crossing lines, noise, Arial, and Verdana. The suite also checks image refresh, manual corrections, an empty success status, and that no login is submitted.
+- In Ego Lite, the installed Chrome build read a live IPRTT CAPTCHA correctly, with no success message. This verifies the displayed image against the filled text. It does not establish perfect recognition for every future image.
+- Live Marks View previously displayed all ten course tables without the extension warning. Totals matched the displayed assessments and aligned beneath their tables. The browser fixtures check scrolling, semester changes, pending scores, genuine zeroes, existing totals, both themes, and preservation of the original rows.
+- Chrome and Firefox archives are checked against the source files and manifests. The local OCR dependencies include their Apache license texts. No live CAPTCHA images, credentials, or student grades are included in the repository or release archives.
+
+## VTop+ 1.3.5 verification
 
 Checked on 2026-11-24 in Firefox 160.0.1 using an isolated headless profile and a local VTOP fixture proxy. The complete feature harness passed after installing the freshly built Firefox package.
 

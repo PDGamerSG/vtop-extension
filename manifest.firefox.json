@@ -3,14 +3,16 @@
 	"name": "VTop+",
 	"short_name": "VTop+",
 	"description": "An open source browser extension giving superpowers to VTOP.",
-	"version": "1.3.5",
+	"version": "1.3.6",
 	"author": "Pallab Das",
 	"browser_specific_settings": {
 		"gecko": {
 			"id": "vtopplus@example.com",
 			"strict_min_version": "109.0",
 			"data_collection_permissions": {
-				"required": ["none"]
+				"required": [
+					"none"
+				]
 			}
 		}
 	},
@@ -30,7 +32,10 @@
 		"*://vtopcc.vit.ac.in/vtop/*"
 	],
 	"background": {
-		"scripts": ["js/course_download.js", "service_worker/background.js"]
+		"scripts": [
+			"js/course_download.js",
+			"service_worker/background.js"
+		]
 	},
 	"content_scripts": [
 		{
@@ -59,10 +64,31 @@
 				"js/exam_sort.js",
 				"js/exam_schedule.js"
 			]
+		},
+		{
+			"matches": [
+				"https://iprttcell.vit.ac.in/user-login*"
+			],
+			"js": [
+				"js/captcha/iprtt.js"
+			]
 		}
 	],
 	"action": {
 		"default_title": "VTop+",
 		"default_popup": "html/popup.html"
+	},
+	"web_accessible_resources": [
+		{
+			"resources": [
+				"html/iprtt-ocr.html"
+			],
+			"matches": [
+				"https://iprttcell.vit.ac.in/*"
+			]
+		}
+	],
+	"content_security_policy": {
+		"extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
 	}
 }

@@ -26,12 +26,44 @@
     status.textContent = `${source} · Synced ${date}${error ? ` · ${error}` : ""}`;
   };
 
+  const marks = document.getElementById("marks-summary");
+  const courses = document.getElementById("marks-courses");
+  const showMarks = async tab => {
+    // Never display another tab's marks or reuse the Grade History cache.
+    const results = await chrome.tabs.sendMessage(tab.id, { message: "get-visible-marks" });
+    if (!Array.isArray(results) || !results.length) return;
+    for (const { course, title, type, maximum, weight, scored, weighted, classAverage } of results) {
+      const section = document.createElement("section");
+      const heading = document.createElement("h2");
+      heading.textContent = [course, title, type].filter(Boolean).join(" · ");
+      const totals = document.createElement("p");
+      totals.textContent = `Score ${scored.toFixed(2)}/${maximum.toFixed(2)} · Weighted ${weighted.toFixed(2)}/${weight.toFixed(2)}`;
+      const lost = document.createElement("p");
+      lost.textContent = `Lost weightage ${(weight - weighted).toFixed(2)}`;
+      if (Number.isFinite(classAverage)) lost.textContent += ` · Class average ${classAverage.toFixed(2)}`;
+      section.append(heading, totals, lost);
+      if (weight === 60 && /theory|lab|online|soft/i.test(type)) {
+        const theory = /theory/i.test(type);
+        const required = theory ? Math.max(40, (50 - weighted) * 2.5) : Math.max(0, 50 - weighted);
+        const estimate = document.createElement("p");
+        estimate.textContent = required === 0 ? "Estimated passing threshold met"
+          : `Estimated FAT minimum ${required.toFixed(2)}${theory ? " / 100" : ""}`;
+        if (required > (theory ? 40 : 0)) estimate.className = "marks-warning";
+        section.append(estimate);
+      }
+      courses.append(section);
+    }
+    marks.hidden = false;
+  };
+
   const syncSummary = async (force = false) => {
     refresh.disabled = true;
     status.textContent = "Syncing Student Grade History…";
     try {
       const isVTOP = tab => /^https?:\/\/(vtop|vtopcc)\.vit\.ac\.in\//.test(tab.url || "");
       let tabs = (await chrome.tabs.query({ currentWindow: true })).filter(isVTOP);
+      const active = tabs.find(tab => tab.active);
+      if (active && !force) showMarks(active).catch(error => console.warn("VTop+ could not read visible marks", error));
       if (!tabs.length) tabs = (await chrome.tabs.query({})).filter(isVTOP);
       tabs.sort((a, b) => Number(b.active) - Number(a.active) || (b.lastAccessed || 0) - (a.lastAccessed || 0));
       if (tabs.length) {

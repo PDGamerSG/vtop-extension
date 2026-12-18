@@ -29,12 +29,18 @@ for (const firefox of [false, true]) {
   test(`${firefox ? "Firefox" : "Chrome"} routes completed requests to their VTOP tab even when another tab is active`, async () => {
     const page = background(firefox);
     await page.completed({ url: "https://vtopcc.vit.ac.in/vtop/goHomePage", tabId: 42 });
-    await page.completed({ url: "https://vtop.vit.ac.in/vtop/doStudentMarkView", tabId: 43 });
+    await page.completed({ url: "https://vtop.vit.ac.in/vtop/processViewStudentAttendance", tabId: 43 });
     assert.deepEqual(page.messages, [
       { tabId: 42, message: "vtopcc_nav_bar" },
       { tabId: 42, message: "dashboard" },
-      { tabId: 43, message: "mark_view_page" },
+      { tabId: 43, message: "view_attendance" },
     ]);
+  });
+
+  test(`${firefox ? "Firefox" : "Chrome"} leaves Marks View responses to VTOP`, async () => {
+    const page = background(firefox);
+    await page.completed({ url: "https://vtop.vit.ac.in/vtop/doStudentMarkView", tabId: 43 });
+    assert.deepEqual(page.messages, []);
   });
 }
 
